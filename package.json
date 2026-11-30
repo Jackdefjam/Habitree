@@ -1,0 +1,14 @@
+{
+  "name": "habitree",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Self-hosted bad-habit tracker with a papercraft bonsai garden",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

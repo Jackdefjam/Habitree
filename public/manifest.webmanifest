@@ -1,0 +1,11 @@
+{
+  "name": "Habitree – habit garden",
+  "short_name": "Habitree",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ebe5d8",
+  "theme_color": "#ebe5d8",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

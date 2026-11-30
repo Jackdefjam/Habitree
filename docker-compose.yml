@@ -1,0 +1,15 @@
+services:
+  habitree:
+    build: .
+    container_name: habitree
+    restart: unless-stopped
+    ports:
+      - "6620:6620"
+    environment:
+      # Leave empty for no password (only do that inside your home network)
+      - APP_PASSWORD=change-me
+      - CURRENCY=EUR
+      - TZ=Europe/Berlin
+    volumes:
+      # Your data lives here as a single JSON file (garden.json) – back this folder up
+      - ./data:/data

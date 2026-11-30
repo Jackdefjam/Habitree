@@ -1,0 +1,293 @@
+// Papercraft garden decorations. Each item has its own view box; the ground line is the bottom edge.
+
+import { PALETTES } from './game.js';
+import { f, P, fold, hard, G, gshadow, scallop, star, crane, SH } from './paper.js';
+
+const C = {
+  stoneLL: '#d4cec3', stoneL: '#c2bcb0', stone: '#a49e92', stoneD: '#8a8479',
+  woodL: '#b88e66', wood: '#9a734f', woodD: '#7b5b3e',
+  redL: '#d6684c', red: '#b95038', redD: '#983e2b',
+  paper: '#fbf8f1', paperD: '#e6dfd1', paperDD: '#d0c7b6',
+  leafL: '#adc283', leaf: '#87a25f', leafD: '#6a8649',
+  water: '#9cc2cc', waterD: '#7ba5b2', waterL: '#cfe5ea',
+  ink: '#35302b', inkL: '#4b453e',
+  gold: '#e2b94f', goldD: '#c39a36', goldL: '#f3d983',
+  bamboo: '#b9c47b', bambooD: '#96a35a', bambooL: '#d5dc9f',
+  roof: '#505864', roofD: '#3d444e',
+};
+
+const rings = (cx, cy, list) => list.map(([rx, ry]) =>
+  `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="none" stroke="#d3c6aa" stroke-width="1.6"/>` +
+  `<ellipse cx="${cx}" cy="${cy + 1.5}" rx="${rx}" ry="${ry}" fill="none" stroke="#fbf6ea" stroke-width="1.2"/>`).join('');
+
+const ell = (cx, cy, rx, ry, fill, extra = '') => `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${fill}"${extra}/>`;
+const foldEll = (cx, cy, rx, ry, light, dark, clip = 'cpT') => ell(cx, cy, rx, ry, dark) + ell(cx, cy, rx, ry, light, ` clip-path="url(#${clip})"`);
+const rect = (x, y, w, h) => `M${x},${y} h${w} v${h} h${-w}Z`;
+
+function blade(bx, tx, ty, w, by = 96) {
+  return `M${f(bx - w / 2)},${by} Q${f((bx + tx) / 2 - w * 0.3)},${f((by + ty) / 2)} ${f(tx)},${f(ty)} Q${f((bx + tx) / 2 + w * 0.35)},${f((by + ty) / 2)} ${f(bx + w / 2)},${by}Z`;
+}
+
+function fish(x, y, rot, body, patch) {
+  const b = 'M-12,0 C-6,-5.5 6,-6 12,0 C6,6 -6,5.5 -12,0Z';
+  return `<g transform="translate(${x} ${y}) rotate(${rot})">` +
+    P('M-11,0 L-19,-5 L-17,0 L-19,5Z', body) + P('M-2,-4 L2,-8 L4,-4Z M-2,4 L2,8 L4,4Z', body) +
+    P(b, body) + ell(2, -1, 4, 2.6, patch) + ell(-6, 1, 2.5, 1.8, patch) + `<circle cx="8.5" cy="-1.5" r=".8" fill="${C.ink}"/></g>`;
+}
+
+const ART = {
+  rock: [100, 100, () =>
+    rings(50, 94, [[36, 7], [46, 9.5]]) + gshadow(51, 95, 24, 4) +
+    G(fold('M30,96 L25,72 L33,50 L48,33 L62,36 L72,55 L76,78 L71,96Z', C.stoneL, C.stone) +
+      P('M33,50 L48,33 L62,36 L50,49Z', C.stoneLL) + P('M62,36 L72,55 L76,78 L66,60Z', C.stoneD, ' opacity=".55"'))],
+
+  grass: [100, 100, () => gshadow(50, 96, 16, 2.5) + G(
+    [[42, 22, 46, 7, C.leafD], [46, 34, 26, 7, C.leaf], [50, 50, 14, 7, C.leafD], [54, 64, 28, 7, C.leaf],
+      [58, 78, 46, 7, C.leafD], [47, 42, 52, 6, C.leafL], [53, 60, 54, 6, C.leafL]]
+      .map(([bx, tx, ty, w, c]) => P(blade(bx, tx, ty, w), c)).join(''))],
+
+  moss: [100, 50, () => gshadow(50, 49, 36, 3) + G(
+    P(scallop(50, 49, 74, 24, 6, [0.2, 0.7, 0.4, 0.9]), C.leafD) +
+    hard(scallop(46, 44, 56, 18, 5, [0.5, 0.1, 0.8]), 0.2) + P(scallop(46, 44, 56, 18, 5, [0.5, 0.1, 0.8]), C.leaf) +
+    hard(scallop(41, 38, 30, 11, 3, [0.3, 0.6])) + P(scallop(41, 38, 30, 11, 3, [0.3, 0.6]), C.leafL))],
+
+  pebbles: [100, 50, () => gshadow(50, 48, 36, 3) + G(
+    foldEll(30, 41, 13, 7, C.stoneL, C.stone) + foldEll(55, 43, 16, 7.5, '#bdb3a2', '#9d9384') +
+    foldEll(76, 42, 10, 5.5, C.stoneLL, C.stoneL) + foldEll(44, 34, 9, 5, '#cfc7b8', '#aea594'))],
+
+  stepping: [160, 80, () => {
+    const stone = (cx, cy, w, h) => {
+      const d = `M${cx - w / 2},${cy} L${cx - w * 0.38},${cy - h * 0.45} L${cx - w * 0.05},${cy - h * 0.55} L${cx + w * 0.36},${cy - h * 0.42} L${cx + w / 2},${cy - h * 0.05} L${cx + w * 0.34},${cy + h * 0.45} L${cx - w * 0.2},${cy + h * 0.5}Z`;
+      return `<path d="${d}" fill="${C.stoneD}" transform="translate(0 3)"/>` + fold(d, C.stoneLL, C.stoneL, 'cpT');
+    };
+    return gshadow(80, 77, 60, 4, 0.1) + G(stone(104, 32, 34, 12) + stone(74, 50, 42, 14) + stone(44, 68, 52, 16));
+  }],
+
+  mushrooms: [80, 70, () => {
+    const m = (x, h, r) => fold(`M${x - 3},68 L${x - 2.4},${68 - h} L${x + 2.4},${68 - h} L${x + 3},68Z`, '#f2e9d7', '#d7ccb6') +
+      fold(`M${x - r},${68 - h + 1} A${r},${r * 0.78} 0 0 1 ${x + r},${68 - h + 1} Q${x},${68 - h + 3.5} ${x - r},${68 - h + 1}Z`, C.redL, C.red) +
+      `<circle cx="${x - r * 0.35}" cy="${f(68 - h - r * 0.35)}" r="${f(r * 0.14)}" fill="${C.paper}"/><circle cx="${x + r * 0.25}" cy="${f(68 - h - r * 0.5)}" r="${f(r * 0.11)}" fill="${C.paper}"/>`;
+    return gshadow(42, 68, 26, 3) + G(m(26, 26, 13) + m(63, 18, 9) + m(45, 36, 17));
+  }],
+
+  lantern: [80, 130, () => gshadow(40, 129, 24, 3.5) + G(
+    fold('M22,130 L58,130 L54,121 L26,121Z', C.stoneL, C.stone) +
+    fold('M29,121 L51,121 L49,114 L31,114Z', C.stoneLL, C.stoneL) +
+    fold('M35,114 L45,114 L44,80 L36,80Z', C.stoneL, C.stone) +
+    fold('M23,81 L57,81 L52,72 L28,72Z', C.stoneLL, C.stoneL) +
+    fold('M29,72 L51,72 L51,50 L29,50Z', C.stoneL, C.stone) +
+    P(rect(34, 55, 12, 12), '#f3cf73') + P(rect(36, 57, 8, 8), '#fbe6a8') +
+    fold('M14,51 Q13,46 8,45 L40,30 L72,45 Q67,46 66,51Z', C.stoneLL, C.stoneD) +
+    fold('M40,17 Q45,23 40,27 Q35,23 40,17Z', C.stoneL, C.stone) + ell(40, 29, 6, 2.2, C.stone))],
+
+  fence: [180, 90, () => {
+    let poles = '';
+    for (let i = 0; i < 8; i++) {
+      const x = 18 + i * 20, top = 22 + ((i * 7) % 3) * 3;
+      poles += fold(rect(x, top, 9, 90 - top), C.bamboo, C.bambooD) + ell(x + 4.5, top, 4.5, 1.6, C.bambooD) +
+        `<path d="M${x},${top + 22} h9 M${x},${top + 46} h9" stroke="${C.bambooD}" stroke-width="1.1"/>`;
+    }
+    let ties = '';
+    for (let i = 0; i < 8; i++) { const x = 18 + i * 20; ties += `<path d="M${x + 1},38 L${x + 8},45 M${x + 8},38 L${x + 1},45" stroke="${C.ink}" stroke-width="1.3"/>`; }
+    return gshadow(90, 89, 82, 3.5, 0.12) + G(poles + fold(rect(10, 38, 160, 7), C.bambooL, C.bamboo, 'cpT') + ties);
+  }],
+
+  basin: [110, 80, () => gshadow(55, 79, 44, 4) + G(
+    foldEll(14, 74, 8, 5, C.stoneL, C.stone) + foldEll(96, 76, 7, 4, C.stoneLL, C.stoneL) +
+    fold('M24,79 L21,54 Q22,46 31,46 L79,46 Q88,46 89,54 L86,79Z', C.stoneL, C.stone) +
+    ell(55, 48, 32, 6, C.stoneLL) + ell(55, 48, 25, 4, C.water) + ell(49, 47, 8, 1.4, C.waterL) +
+    fold(rect(97, 22, 6, 57), C.bamboo, C.bambooD) +
+    fold('M101,24 L66,34 L66,40 L101,30Z', C.bambooL, C.bamboo, 'cpT') + ell(66, 37, 1.6, 3, C.bambooD) +
+    P('M65,41 Q66.5,44.5 65,46 Q63.5,44.5 65,41Z', C.water))],
+
+  bridge: [200, 90, () => {
+    const yt = (t) => 72 - 124 * t + 124 * t * t;
+    let posts = '';
+    for (const t of [0.04, 0.2, 0.36, 0.5, 0.64, 0.8, 0.96]) {
+      const x = 10 + 180 * t, y = yt(t);
+      posts += fold(rect(f(x - 2), f(y - 17), 4, 17), C.redL, C.redD);
+      if (t < 0.1 || t > 0.9) posts += P(`M${f(x - 3)},${f(y - 17)} Q${f(x)},${f(y - 26)} ${f(x + 3)},${f(y - 17)}Z`, C.gold);
+    }
+    return gshadow(100, 88, 92, 4, 0.12) + G(
+      fold('M2,90 L6,74 L28,72 L32,90Z', C.stoneL, C.stone) + fold('M168,90 L172,72 L194,74 L198,90Z', C.stoneL, C.stone) +
+      P('M10,72 Q100,10 190,72 L190,82 Q100,22 10,82Z', C.red) +
+      P('M10,72 Q100,10 190,72 L190,75 Q100,14 10,75Z', C.redL) + posts +
+      P('M10,55 Q100,-7 190,55 L190,59 Q100,-3 10,59Z', C.redD) + P('M10,55 Q100,-7 190,55 L190,56.6 Q100,-5.4 10,56.6Z', C.redL));
+  }],
+
+  pagoda: [100, 170, () => {
+    let out = fold('M16,170 L84,170 L80,159 L20,159Z', C.stoneL, C.stone);
+    let y = 159;
+    [0, 1, 2].forEach((i) => {
+      const ww = 42 - i * 8, wh = 19 - i * 2, rw = 76 - i * 12;
+      out += fold(rect(50 - ww / 2, y - wh, ww, wh), C.paper, C.paperD) +
+        P(rect(50 - ww / 2, y - wh, 3, wh) + rect(50 + ww / 2 - 3, y - wh, 3, wh), C.red) +
+        P(rect(46, y - wh + 5, 8, wh - 5), i ? '#7b5b3e' : '#5a463a');
+      const t = y - wh;
+      out += fold(`M${50 - rw / 2},${t + 2} Q${50 - rw / 2 + 5},${t - 1} ${f(50 - rw * 0.32)},${t - 3} L50,${t - 13} L${f(50 + rw * 0.32)},${t - 3} Q${50 + rw / 2 - 5},${t - 1} ${50 + rw / 2},${t + 2}Z`, C.roof, C.roofD);
+      y = t - 9;
+    });
+    out += P(rect(49, y - 26, 2, 30), C.goldD) + [0, 1, 2, 3].map((k) => ell(50, y - 4 - k * 6, 3.6 - k * 0.4, 1.2, C.gold)).join('') +
+      `<circle cx="50" cy="${y - 28}" r="2.6" fill="${C.goldL}"/>`;
+    return gshadow(50, 169, 36, 4) + G(out);
+  }],
+
+  torii: [140, 130, () => gshadow(70, 129, 52, 3.5, 0.12) + G(
+    fold('M30,130 L39,130 L38,38 L31,38Z', C.redL, C.redD) + fold('M101,130 L110,130 L109,38 L102,38Z', C.redL, C.redD) +
+    P(rect(28, 118, 13, 12) + rect(99, 118, 13, 12), C.ink) +
+    fold(rect(18, 56, 104, 7), C.redL, C.red, 'cpT') + fold(rect(66, 40, 8, 16), C.redL, C.redD) +
+    fold(rect(14, 34, 112, 7), C.redL, C.red, 'cpT') +
+    fold('M4,30 Q70,37 136,30 L138,21 Q70,28 2,21Z', C.inkL, C.ink, 'cpT') +
+    P(rect(64, 42, 12, 11), C.ink) + P(rect(66, 44, 8, 7), C.goldD))],
+
+  crane: [120, 80, () => gshadow(60, 78, 28, 3) + G(crane())],
+  goldcrane: [120, 80, () => gshadow(60, 78, 28, 3) + G(crane([C.goldL, C.gold, C.goldD]))],
+
+  maple: [120, 140, () => gshadow(60, 139, 30, 4) + G(
+    fold('M55,140 L64,140 Q61,118 70,96 L66,94 Q60,106 54,100 L51,102 Q57,114 55,140Z', '#7f604a', '#5f4636')) + G(
+    P(scallop(60, 100, 100, 36, 6, [0.4, 0.8, 0.2, 0.6]), '#9c3f2c') +
+    hard(scallop(56, 86, 78, 30, 5, [0.6, 0.3, 0.9])) + P(scallop(56, 86, 78, 30, 5, [0.6, 0.3, 0.9]), '#c45b3f') +
+    hard(scallop(50, 70, 48, 22, 4, [0.2, 0.7])) + P(scallop(50, 70, 48, 22, 4, [0.2, 0.7]), '#e28d5e'))],
+
+  bamboo: [90, 170, () => {
+    const stalk = (x, top) => {
+      let s = fold(rect(x, top, 7, 170 - top), C.bamboo, C.bambooD);
+      for (let y = top + 18; y < 166; y += 22) s += `<path d="M${x - 0.6},${y} h8.2" stroke="${C.bambooD}" stroke-width="1.6"/>`;
+      return s;
+    };
+    const lf = (x, y, a, l = 16) => { const r = (a * Math.PI) / 180, tx = x + Math.cos(r) * l, ty = y + Math.sin(r) * l, nx = -Math.sin(r) * 3, ny = Math.cos(r) * 3;
+      return P(`M${x},${y} Q${f((x + tx) / 2 + nx)},${f((y + ty) / 2 + ny)} ${f(tx)},${f(ty)} Q${f((x + tx) / 2 - nx)},${f((y + ty) / 2 - ny)} ${x},${y}Z`, a > 90 || a < -90 ? C.leaf : C.leafD); };
+    const leaves = [[34, 30, -150], [34, 30, -120], [34, 50, -160], [52, 18, -30], [52, 18, -60], [52, 40, -20], [68, 48, -25], [68, 48, -55], [30, 66, 200], [70, 70, -10]]
+      .map(([x, y, a]) => lf(x, y, a)).join('');
+    return gshadow(48, 169, 30, 3.5) + G(stalk(28, 22) + stalk(46, 6) + stalk(64, 36)) + G(leaves);
+  }],
+
+  shishi: [120, 100, () => gshadow(60, 99, 46, 3.5) + G(
+    fold('M58,100 L62,84 L78,80 L94,86 L96,100Z', C.stoneL, C.stone) + ell(78, 84, 12, 2.6, C.water) +
+    fold(rect(36, 52, 5, 48), C.bamboo, C.bambooD) + fold(rect(52, 52, 5, 48), C.bamboo, C.bambooD) +
+    fold('M14,74 L92,48 L95,55 L17,81Z', C.bambooL, C.bamboo, 'cpT') + ell(93.5, 51.5, 2.2, 3.6, C.bambooD, ' transform="rotate(-18 93.5 51.5)"') +
+    `<circle cx="46.5" cy="62" r="2.2" fill="${C.woodD}"/>` +
+    fold('M118,18 L96,30 L96,35 L118,23Z', C.bambooL, C.bamboo, 'cpT') +
+    `<path d="M96,33 Q93,40 94,48" stroke="${C.water}" stroke-width="1.6" fill="none"/>` +
+    foldEll(20, 97, 7, 4, C.stoneLL, C.stoneL) + foldEll(104, 98, 6, 3, C.stoneL, C.stone))],
+
+  koi: [200, 80, () => {
+    const outer = 'M14,52 C10,34 44,22 92,22 C140,20 190,28 190,48 C192,66 150,76 100,76 C52,77 18,68 14,52Z';
+    const inner = 'M24,51 C22,38 52,30 92,30 C136,28 178,34 179,48 C180,62 144,68 100,68 C56,69 27,62 24,51Z';
+    return gshadow(102, 76, 92, 5, 0.1) + G(P(outer, C.stoneL) + P(inner, C.water)) +
+      `<g fill="none" stroke="${C.waterL}" stroke-width="1.1"><ellipse cx="70" cy="54" rx="16" ry="4"/><ellipse cx="140" cy="44" rx="11" ry="3"/></g>` +
+      G(fish(70, 46, 12, '#e6833f', C.paper) + fish(128, 56, 196, C.paper, '#d65a3a') +
+        P('M150,38 A9,6 0 1 1 158,42 L152,40Z', C.leaf) + P(star(150, 37.5, 3.6, 6, 0.5), '#f0b5c0')) +
+      G(foldEll(26, 46, 9, 6, C.stoneLL, C.stone) + foldEll(176, 56, 8, 5.5, C.stoneLL, C.stone) + foldEll(110, 72, 10, 5, C.stoneLL, C.stoneL));
+  }],
+
+  frog: [70, 60, () => gshadow(35, 59, 22, 3) + G(
+    fold('M13,60 Q9,38 28,32 Q35,29 42,32 Q61,38 57,60Z', C.leaf, C.leafD) + ell(35, 50, 11, 8, '#d3e2ae') +
+    P('M10,60 Q12,52 20,55 L22,60Z M60,60 Q58,52 50,55 L48,60Z', C.leafD) +
+    `<circle cx="26" cy="31" r="6.5" fill="${C.leaf}"/><circle cx="44" cy="31" r="6.5" fill="${C.leaf}"/>` +
+    `<circle cx="26" cy="30.5" r="4.2" fill="${C.paper}"/><circle cx="44" cy="30.5" r="4.2" fill="${C.paper}"/>` +
+    `<circle cx="27" cy="31" r="2" fill="${C.ink}"/><circle cx="43" cy="31" r="2" fill="${C.ink}"/>` +
+    `<path d="M29,41 Q35,44.5 41,41" stroke="${C.leafD}" stroke-width="1.2" fill="none"/>`)],
+
+  deer: [100, 110, () => gshadow(52, 109, 30, 3.5) + G(
+    fold(rect(63, 74, 4, 36) + rect(71, 74, 4, 36), '#9a6c45', '#835a38') +
+    fold(rect(31, 74, 4, 36) + rect(39, 74, 4, 36), '#a7764d', '#8f6440') +
+    fold('M26,74 Q24,58 40,56 L66,54 Q81,54 81,67 Q79,80 64,80 L36,80 Q26,80 26,74Z', '#cd9566', '#b07a4e', 'cpT') +
+    P('M79,60 L86,56 L83,64Z', C.paper) +
+    fold('M28,64 L39,59 L31,35 L22,39Z', '#cd9566', '#b07a4e') +
+    fold('M14,42 L31,30 L30,41 L15,47 Q9,46 14,42Z', '#cf9a6c', '#b07a4e', 'cpT') +
+    P('M27,32 L36,23 L33,35Z', '#b07a4e') +
+    `<path d="M29,30 L27,18 M27.6,22 L22,17 M28,24 L33,17" stroke="#6b4f3c" stroke-width="1.4" fill="none" stroke-linecap="round"/>` +
+    `<circle cx="22" cy="38" r="1.1" fill="${C.ink}"/>` +
+    [[46, 62], [54, 60], [62, 63], [50, 69], [69, 66], [42, 67]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.5" fill="#f6eddc"/>`).join(''))],
+
+  tea: [120, 60, () => gshadow(60, 59, 54, 3) + G(
+    fold('M6,60 L114,60 L106,48 L14,48Z', '#dcc993', '#c6b07a', 'cpT') +
+    `<path d="M28,50 L26,58 M48,50 L47,58 M68,50 L69,58 M88,50 L90,58" stroke="#b89f69" stroke-width=".8"/>`) + G(
+    `<path d="M29,33 Q40,17 51,33" stroke="${C.ink}" stroke-width="2.4" fill="none"/>` +
+    fold('M56,40 L68,31 L69,33.5 L58,44Z', C.inkL, C.ink) +
+    fold('M24,52 Q21,34 40,31 Q59,34 56,52Z', '#56504a', C.ink) + ell(40, 31.5, 9, 2.4, C.inkL) + `<circle cx="40" cy="29" r="2" fill="${C.ink}"/>` +
+    fold('M70,52 L71,41 L82,41 L83,52Z', C.paper, C.paperD) + ell(76.5, 41, 5.5, 1.4, '#9db56a') +
+    fold('M88,52 L89,42 L99,42 L100,52Z', C.paper, C.paperD) + ell(94, 42, 5, 1.3, '#9db56a'))],
+
+  chochin: [70, 150, () => gshadow(36, 149, 18, 3) + G(
+    fold('M28,150 L44,150 L42,143 L30,143Z', C.stoneL, C.stone) +
+    fold(rect(32, 38, 7, 106), C.woodL, C.wood) + fold(rect(32, 38, 26, 5), C.woodL, C.wood, 'cpT') +
+    `<path d="M52,43 v8" stroke="${C.ink}" stroke-width="1"/>`) +
+    `<circle cx="52" cy="76" r="25" fill="#f6d68b" opacity=".28"/>` + G(
+    P(rect(46, 51, 12, 4) + rect(46, 98, 12, 4), C.ink) +
+    foldEll(52, 76.5, 15, 21.5, C.redL, C.red, 'cpL') +
+    `<g stroke="${C.redD}" stroke-width=".8" fill="none" opacity=".8">${[62, 69, 76, 83, 90].map((y) => { const w = 15 * Math.sqrt(1 - ((y - 76.5) / 21.5) ** 2); return `<path d="M${f(52 - w)},${y} Q52,${y + 2.5} ${f(52 + w)},${y}"/>`; }).join('')}</g>`)],
+
+  cherry: [130, 150, () => gshadow(64, 149, 32, 4) + G(
+    fold('M58,150 L68,150 Q66,124 74,100 L69,98 Q63,110 50,104 L48,107 Q60,116 58,150Z', '#6a4f3d', '#4f3a2d')) + G(
+    P(scallop(65, 104, 112, 40, 6, [0.5, 0.2, 0.8, 0.4]), '#e19aab') +
+    hard(scallop(61, 88, 88, 32, 5, [0.3, 0.7, 0.5])) + P(scallop(61, 88, 88, 32, 5, [0.3, 0.7, 0.5]), '#eeb9c4') +
+    hard(scallop(55, 72, 54, 22, 4, [0.6, 0.2])) + P(scallop(55, 72, 54, 22, 4, [0.6, 0.2]), '#f9dbe1')) +
+    [[30, 120], [100, 128], [86, 142], [22, 140]].map(([x, y]) => P(star(x, y, 2.6, 5, 0.55), '#f2c2cc')).join('')],
+
+  teahouse: [180, 140, () => {
+    let grid = '';
+    for (let x = 43; x < 146; x += 9) if (x < 80 || x > 104) grid += `M${x},80 V114 `;
+    for (let y = 88; y < 114; y += 9) grid += `M38,${y} H80 M104,${y} H142 `;
+    return gshadow(90, 139, 80, 4, 0.12) + G(
+      fold('M20,140 L160,140 L156,126 L24,126Z', C.stoneL, C.stone) + fold(rect(28, 116, 124, 10), C.woodL, C.wood, 'cpT') +
+      fold(rect(34, 76, 112, 40), C.paper, C.paperD) + `<path d="${grid}" stroke="#c9b48f" stroke-width=".9"/>` +
+      P(rect(80, 80, 24, 36), '#5a4a3e') + P(rect(34, 76, 4, 40) + rect(78, 76, 3, 40) + rect(103, 76, 3, 40) + rect(142, 76, 4, 40), C.wood) +
+      fold('M14,80 L166,80 L142,40 L38,40Z', '#a7845a', '#866845') +
+      `<path d="M40,52 L32,72 M70,44 L66,76 M110,44 L114,76 M140,52 L148,72" stroke="#7d603f" stroke-width="1" opacity=".7"/>` +
+      fold(rect(50, 34, 80, 8), C.inkL, C.ink, 'cpT') + foldEll(92, 139, 14, 3, C.stoneLL, C.stoneL));
+  }],
+
+  moongate: [180, 140, () => gshadow(90, 139, 82, 4, 0.12) + G(
+    `<path d="M10,140 L170,140 L170,40 L10,40Z M48,90 A42,42 0 1,0 132,90 A42,42 0 1,0 48,90Z" fill="#ddd4c3" fill-rule="evenodd"/>` +
+    `<path d="M10,140 L170,140 L170,40 L10,40Z M48,90 A42,42 0 1,0 132,90 A42,42 0 1,0 48,90Z" fill="#f2ece0" fill-rule="evenodd" clip-path="url(#cpL)"/>` +
+    `<circle cx="90" cy="90" r="42" fill="none" stroke="#c7bba5" stroke-width="3"/>` +
+    fold(rect(10, 128, 160, 12), C.stoneL, C.stone, 'cpT') +
+    fold('M2,42 L178,42 L170,30 L10,30Z', C.roof, C.roofD) +
+    `<path d="M10,36 H170" stroke="${C.roofD}" stroke-width="1"/>`)],
+
+  luckycat: [70, 100, () => gshadow(35, 99, 22, 3) + G(
+    fold('M15,100 Q11,64 24,58 L46,58 Q59,64 55,100Z', C.paper, C.paperD) +
+    fold('M48,66 L50,40 Q55,32 60,40 L58,68Z', C.paper, C.paperD) + `<circle cx="55" cy="38" r="2.2" fill="#f0b8b8"/>` +
+    P('M17,38 L21,20 L31,30Z M53,38 L49,20 L39,30Z', C.paper) + P('M20,33 L22,24 L27,29Z M50,33 L48,24 L43,29Z', '#f0b8b8') +
+    foldEll(35, 43, 19, 15.5, C.paper, C.paperD, 'cpL') +
+    `<path d="M25,42 q3,-3 6,0 M39,42 q3,-3 6,0" stroke="${C.ink}" stroke-width="1.3" fill="none"/>` +
+    `<path d="M35,47 l-1.6,1.6 h3.2Z" fill="#e48f8f"/><path d="M20,48 h8 M20,51 l8,-1 M42,48 h8 M42,50 l8,1" stroke="${C.ink}" stroke-width=".6"/>` +
+    P('M20,60 Q35,66 50,60 L50,64 Q35,70 20,64Z', C.red) + `<circle cx="35" cy="68" r="3.6" fill="${C.gold}"/>` +
+    foldEll(26, 82, 9, 11, C.goldL, C.gold, 'cpL') + `<path d="M23,78 v8 M26,77 v10 M29,78 v8" stroke="${C.goldD}" stroke-width=".8"/>`)],
+
+  bench: [140, 80, () => gshadow(70, 79, 60, 3.5) + G(
+    fold(rect(22, 54, 9, 26) + rect(109, 54, 9, 26), C.wood, C.woodD) +
+    fold('M8,48 L132,48 L127,54 L13,54Z', C.woodL, C.wood, 'cpT') + fold(rect(13, 54, 114, 6), C.wood, C.woodD) +
+    `<path d="M12,50.6 H128 M10,52.4 H130" stroke="${C.woodD}" stroke-width=".6" opacity=".7"/>`)],
+
+  cairn: [60, 110, () => {
+    const stones = [[46, 14, 0], [38, 12, 2], [31, 11, -2], [23, 9, 1], [15, 8, -1]];
+    let y = 110, out = '';
+    const cols = [[C.stoneL, C.stone], ['#c8bfb0', '#a69c8d'], [C.stoneLL, C.stoneL], ['#bdb6a9', '#9a9387'], [C.stoneL, C.stone]];
+    stones.forEach(([w, h, dx], i) => {
+      const cx = 30 + dx, cy = y - h / 2;
+      out += foldEll(cx, cy, w / 2, h / 2, cols[i][0], cols[i][1]);
+      y -= h - 1.5;
+    });
+    return gshadow(30, 109, 24, 3) + G(out);
+  }],
+};
+
+export const itemBox = (type) => ART[type] || ART.rock;
+
+export function renderItem(type) {
+  const [w, h, draw] = itemBox(type);
+  return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" class="item" overflow="visible">${draw()}</svg>`;
+}
+
+// Small "pad" showing a leaf colour (used for palette rewards)
+export function paletteArt(key) {
+  const p = PALETTES[key] || PALETTES.moss;
+  return `<svg viewBox="0 0 100 70" xmlns="http://www.w3.org/2000/svg" class="item">` + G(
+    P(scallop(50, 60, 84, 34, 5, [0.3, 0.7, 0.5]), p.dark) +
+    hard(scallop(47, 51, 66, 27, 4, [0.6, 0.2])) + P(scallop(47, 51, 66, 27, 4, [0.6, 0.2]), p.mid) +
+    hard(scallop(42, 41, 40, 17, 3, [0.5, 0.4])) + P(scallop(42, 41, 40, 17, 3, [0.5, 0.4]), p.light) +
+    P(star(58, 38, 4, 5, 0.5), p.accent)) + '</svg>';
+}

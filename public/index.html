@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Habitree</title>
+  <meta name="theme-color" content="#efe6d5">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Habitree">
+  <meta name="application-name" content="Habitree">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- shared paper effects for every drawing on the page -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="pc" x="-25%" y="-30%" width="150%" height="190%" color-interpolation-filters="sRGB">
+        <feDropShadow dx="0" dy="1.3" stdDeviation="1" flood-color="#3a2410" flood-opacity=".3"/>
+      </filter>
+      <filter id="pcBig" x="-10%" y="-20%" width="120%" height="160%" color-interpolation-filters="sRGB">
+        <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#3a2410" flood-opacity=".22"/>
+      </filter>
+      <clipPath id="cpL" clipPathUnits="objectBoundingBox"><rect width=".55" height="1"/></clipPath>
+      <clipPath id="cpL4" clipPathUnits="objectBoundingBox"><rect width=".42" height="1"/></clipPath>
+      <clipPath id="cpT" clipPathUnits="objectBoundingBox"><rect width="1" height=".5"/></clipPath>
+      <clipPath id="cpT4" clipPathUnits="objectBoundingBox"><rect width="1" height=".38"/></clipPath>
+    </defs>
+  </svg>
+
+  <header class="top">
+    <div class="brand">
+      <span class="kanji" aria-hidden="true">盆栽</span>
+      <span class="word">habitree</span>
+    </div>
+    <nav class="tabs" aria-label="Views">
+      <button class="tab" data-view="garden">Garden<i class="dot" hidden></i></button>
+      <button class="tab" data-view="trees">Trees</button>
+      <button class="tab" data-view="achievements">Achievements <span class="count" id="achCount"></span></button>
+    </nav>
+    <div class="actions">
+      <button class="ghost" id="logoutBtn" hidden>Lock</button>
+      <button class="primary" id="addBtn">+ Plant</button>
+    </div>
+  </header>
+
+  <p class="summary" id="summary"></p>
+
+  <section class="view" id="view-garden" hidden></section>
+  <section class="view" id="view-trees" hidden><div id="trees" class="trees" aria-live="polite"></div></section>
+  <section class="view" id="view-achievements" hidden><div id="ach"></div></section>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- habit form -->
+  <dialog id="habitDlg">
+    <form method="dialog" id="habitForm" class="sheet">
+      <h2 id="habitTitle">Plant a new tree</h2>
+      <label><span>What are you letting go of?</span>
+        <input name="name" required maxlength="60" placeholder="e.g. Eating sweets" autocomplete="off">
+      </label>
+      <div class="chips" id="suggestChips"></div>
+      <label><span id="startLabel">Last time it happened</span>
+        <input name="startedAt" type="datetime-local">
+        <small>Leave as now to start fresh.</small>
+      </label>
+      <fieldset class="palette">
+        <legend>Leaves</legend>
+        <div id="paletteChoices"></div>
+      </fieldset>
+      <div class="row">
+        <label><span>Cost per day (<b class="cur"></b>)</span>
+          <input name="costPerDay" type="number" min="0" step="0.01" placeholder="0">
+        </label>
+        <label><span>Minutes per day</span>
+          <input name="minutesPerDay" type="number" min="0" step="1" placeholder="0">
+        </label>
+      </div>
+      <label><span>Why I'm quitting <small>· optional reminder</small></span>
+        <textarea name="reason" maxlength="280" rows="2"></textarea>
+      </label>
+      <div class="buttons">
+        <button type="button" class="ghost" data-close>Cancel</button>
+        <button type="submit" class="primary" id="habitSubmit">Plant</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- relapse form -->
+  <dialog id="relapseDlg">
+    <form method="dialog" id="relapseForm" class="sheet">
+      <h2>It happened.</h2>
+      <p class="muted">That's okay. A gardener prunes and begins again. Your best streak, achievements and garden stay.</p>
+      <label><span>When</span>
+        <input name="at" type="datetime-local" required>
+      </label>
+      <label><span>What led to it? <small>· optional</small></span>
+        <textarea name="note" maxlength="280" rows="2" placeholder="Stress, boredom, a place, a person…"></textarea>
+      </label>
+      <div class="buttons">
+        <button type="button" class="ghost" data-close>Cancel</button>
+        <button type="submit" class="danger">Plant a new seed</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- detail -->
+  <dialog id="detailDlg" class="wide">
+    <div class="sheet" id="detail"></div>
+  </dialog>
+
+  <!-- login -->
+  <dialog id="loginDlg">
+    <form id="loginForm" class="sheet">
+      <h2>Your garden is resting</h2>
+      <label><span>Password</span>
+        <input name="password" type="password" required autocomplete="current-password">
+      </label>
+      <p class="error" id="loginError"></p>
+      <div class="buttons"><button type="submit" class="primary">Enter</button></div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

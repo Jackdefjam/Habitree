@@ -1,0 +1,275 @@
+// Shared game rules – imported by the browser AND the server.
+// Pure data + functions, no DOM.
+
+export const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
+
+// ---------- growth stages ----------
+// Fast in the first hours (when quitting is hardest), slower later.
+export const STAGES = [
+  { at: 0, name: 'Seed' },
+  { at: 10 * MIN, name: 'Awakening' },
+  { at: 30 * MIN, name: 'First root' },
+  { at: HOUR, name: 'Hook' },
+  { at: 2 * HOUR, name: 'Unfurling' },
+  { at: 4 * HOUR, name: 'Seed leaves' },
+  { at: 8 * HOUR, name: 'First true leaf' },
+  { at: 12 * HOUR, name: 'Seedling' },
+  { at: 18 * HOUR, name: 'Leafing out' },
+  { at: DAY, name: 'Sapling' },
+  { at: 1.5 * DAY, name: 'First branch' },
+  { at: 2 * DAY, name: 'Branching' },
+  { at: 3 * DAY, name: 'Young tree' },
+  { at: 4 * DAY, name: 'Thickening' },
+  { at: 5 * DAY, name: 'First shaping' },
+  { at: 6 * DAY, name: 'Wired' },
+  { at: 7 * DAY, name: 'Rooted' },
+  { at: 10 * DAY, name: 'Leaf pads' },
+  { at: 14 * DAY, name: 'Canopy' },
+  { at: 21 * DAY, name: 'Ramification' },
+  { at: 30 * DAY, name: 'Taking shape' },
+  { at: 45 * DAY, name: 'Dense crown' },
+  { at: 60 * DAY, name: 'Steady' },
+  { at: 90 * DAY, name: 'Mature trunk' },
+  { at: 120 * DAY, name: 'Moss carpet' },
+  { at: 150 * DAY, name: 'First blossoms' },
+  { at: 180 * DAY, name: 'In bloom' },
+  { at: 240 * DAY, name: 'Seasoned' },
+  { at: 300 * DAY, name: 'Weathered' },
+  { at: 365 * DAY, name: 'Ancient' },
+  { at: 545 * DAY, name: 'Venerable' },
+  { at: 730 * DAY, name: 'Legendary' },
+  { at: 1095 * DAY, name: 'Eternal' },
+];
+export const MAX_STAGE = STAGES.length - 1;
+
+export function stageInfo(ms) {
+  let index = 0;
+  while (index < MAX_STAGE && ms >= STAGES[index + 1].at) index++;
+  const cur = STAGES[index], next = STAGES[index + 1] || null;
+  return {
+    index,
+    name: cur.name,
+    next,
+    progress: next ? Math.min(1, Math.max(0, (ms - cur.at) / (next.at - cur.at))) : 1,
+    remaining: next ? next.at - ms : 0,
+  };
+}
+
+// ---------- leaf colours ----------
+export const PALETTES = {
+  moss:     { name: 'Moss',     dark: '#5c7848', mid: '#7f9b62', light: '#abc088', accent: '#fbf6ec' },
+  pine:     { name: 'Pine',     dark: '#33503f', mid: '#4f7058', light: '#80a083', accent: '#f1e6c6' },
+  maple:    { name: 'Maple',    dark: '#913d2c', mid: '#bb5a40', light: '#de8d62', accent: '#f4c653' },
+  blossom:  { name: 'Blossom',  dark: '#c07d8c', mid: '#dea6b2', light: '#f3ccd4', accent: '#fffaf6' },
+  ginkgo:   { name: 'Ginkgo',   dark: '#a9852d', mid: '#d0ab4b', light: '#ecd58d', accent: '#fff8e2' },
+  wisteria: { name: 'Wisteria', dark: '#5e4b88', mid: '#8771b2', light: '#bba9da', accent: '#f6f0fc', locked: true },
+  frost:    { name: 'Frost',    dark: '#4b6f80', mid: '#7ea2b1', light: '#c5dbe3', accent: '#ffffff', locked: true },
+  aurum:    { name: 'Aurum',    dark: '#97711f', mid: '#c9992d', light: '#edca5c', accent: '#fff4c8', locked: true },
+};
+
+// ---------- garden items ----------
+// w = width in % of the garden width when placed at the very front
+export const ITEMS = {
+  rock:      { name: 'Rock', w: 6.5, starter: true },
+  grass:     { name: 'Grass tuft', w: 4.2, starter: true },
+  moss:      { name: 'Moss mound', w: 6.5 },
+  pebbles:   { name: 'Pebbles', w: 5 },
+  stepping:  { name: 'Stepping stones', w: 10 },
+  mushrooms: { name: 'Mushrooms', w: 3.8 },
+  lantern:   { name: 'Stone lantern', w: 5.2 },
+  fence:     { name: 'Bamboo fence', w: 13 },
+  basin:     { name: 'Water basin', w: 7 },
+  bridge:    { name: 'Red bridge', w: 17 },
+  pagoda:    { name: 'Pagoda', w: 7.5 },
+  torii:     { name: 'Torii gate', w: 11 },
+  crane:     { name: 'Paper crane', w: 4.8 },
+  maple:     { name: 'Japanese maple', w: 8.5 },
+  bamboo:    { name: 'Bamboo grove', w: 6 },
+  shishi:    { name: 'Shishi-odoshi', w: 8 },
+  koi:       { name: 'Koi pond', w: 19 },
+  frog:      { name: 'Frog', w: 3.2 },
+  deer:      { name: 'Deer', w: 6.5 },
+  tea:       { name: 'Tea set', w: 6 },
+  chochin:   { name: 'Paper lantern', w: 4.2 },
+  cherry:    { name: 'Cherry tree', w: 10 },
+  teahouse:  { name: 'Tea house', w: 15 },
+  moongate:  { name: 'Moon gate', w: 14 },
+  luckycat:  { name: 'Lucky cat', w: 3.6 },
+  goldcrane: { name: 'Golden crane', w: 5 },
+  bench:     { name: 'Garden bench', w: 8 },
+  cairn:     { name: 'Stone cairn', w: 3.4 },
+};
+
+// ---------- streak helpers ----------
+const ts = (d) => new Date(d).getTime();
+
+export function streaksOf(h, now) {
+  const pts = [h.startedAt, ...(h.relapses || []).map((r) => r.at)].map(ts);
+  return pts.map((start, i) => {
+    const end = i + 1 < pts.length ? pts[i + 1] : now;
+    return { start, end, dur: Math.max(0, end - start) };
+  });
+}
+
+export function currentStart(h) {
+  const r = h.relapses || [];
+  return ts(r.length ? r[r.length - 1].at : h.startedAt);
+}
+
+export function context(state, now) {
+  const hs = (state.habits || []).map((h) => {
+    const s = streaksOf(h, now);
+    const cur = s[s.length - 1];
+    const prevBest = s.slice(0, -1).reduce((m, x) => Math.max(m, x.dur), 0);
+    return { h, s, cur, prevBest, since: ts(h.startedAt) };
+  });
+  const all = hs.flatMap((x) => x.s);
+  const span = (x) => Math.max(0, now - x.since);
+  return {
+    now, hs, all,
+    count: hs.length,
+    best: all.reduce((m, x) => Math.max(m, x.dur), 0),
+    reach(T) {
+      let at = null;
+      for (const x of all) if (x.dur >= T) { const t = x.start + T; if (at === null || t < at) at = t; }
+      return at;
+    },
+    minCur: hs.length ? Math.min(...hs.map((x) => x.cur.dur)) : 0,
+    lastCurStart: hs.length ? Math.max(...hs.map((x) => x.cur.start)) : 0,
+    total: hs.reduce((a, x) => a + span(x), 0),
+    kept: hs.reduce((a, x) => a + (x.h.costPerDay || 0) * span(x) / DAY, 0),
+    reclaimed: hs.reduce((a, x) => a + (x.h.minutesPerDay || 0) * span(x) / DAY, 0), // minutes
+    notes: hs.reduce((a, x) => a + (x.h.relapses || []).filter((r) => r.note && r.note.trim()).length, 0),
+    items: ((state.garden && state.garden.items) || []).length,
+    unlocked: state.achievements || {},
+  };
+}
+
+// ---------- achievements ----------
+export const CATS = ['Streaks', 'Garden', 'Resilience', 'Time', 'Kept', 'Mastery'];
+
+const streak = (id, name, T, label, item) => ({
+  id, cat: 'Streaks', name, desc: `Stay away from a habit for ${label}`, reward: { item }, unit: 'ms',
+  check: (c) => ({ value: c.best, target: T, at: c.reach(T) }),
+});
+const total = (id, name, T, label, item) => ({
+  id, cat: 'Time', name, desc: `Grow your trees for ${label} in total`, reward: { item }, unit: 'ms',
+  check: (c) => ({ value: c.total, target: T }),
+});
+const allAtOnce = (T) => (c) => ({
+  value: c.count >= 2 ? c.minCur : 0, target: T,
+  at: c.count >= 2 ? c.lastCurStart + T : null,
+});
+
+export const ACHIEVEMENTS = [
+  streak('hour', 'First breath', HOUR, 'an hour', 'moss'),
+  streak('halfday', 'Half a day', 12 * HOUR, '12 hours', 'pebbles'),
+  streak('day', 'First sunrise', DAY, 'a whole day', 'stepping'),
+  streak('3days', 'Three days', 3 * DAY, 'three days', 'mushrooms'),
+  streak('week', 'One week', 7 * DAY, 'a week', 'lantern'),
+  streak('2weeks', 'Fortnight', 14 * DAY, 'two weeks', 'fence'),
+  streak('month', 'Moon cycle', 30 * DAY, 'a month', 'basin'),
+  streak('3months', 'A season', 90 * DAY, 'three months', 'bridge'),
+  streak('6months', 'Half a year', 180 * DAY, 'six months', 'pagoda'),
+  streak('year', 'Ancient one', 365 * DAY, 'a whole year', 'torii'),
+
+  { id: 'seed', cat: 'Garden', name: 'First seed', desc: 'Plant your first tree', reward: { item: 'crane' }, unit: 'count',
+    check: (c) => ({ value: c.count, target: 1 }) },
+  { id: 'grove3', cat: 'Garden', name: 'Small grove', desc: 'Grow three trees at the same time', reward: { item: 'maple' }, unit: 'count',
+    check: (c) => ({ value: c.count, target: 3 }) },
+  { id: 'grove5', cat: 'Garden', name: 'Forest keeper', desc: 'Grow five trees at the same time', reward: { item: 'bamboo' }, unit: 'count',
+    check: (c) => ({ value: c.count, target: 5 }) },
+  { id: 'balance', cat: 'Garden', name: 'Balance', desc: 'All your trees (two or more) clean for a day at once', reward: { item: 'shishi' }, unit: 'ms',
+    check: allAtOnce(DAY) },
+  { id: 'harmony', cat: 'Garden', name: 'Harmony', desc: 'All your trees (two or more) clean for a week at once', reward: { item: 'koi' }, unit: 'ms',
+    check: allAtOnce(7 * DAY) },
+
+  { id: 'honest', cat: 'Resilience', name: 'Honest gardener', desc: 'Log a slip and note what led to it', reward: { item: 'frog' }, unit: 'count',
+    check: (c) => ({ value: c.notes, target: 1 }) },
+  { id: 'phoenix', cat: 'Resilience', name: 'Phoenix', desc: 'After a slip, beat your previous best on that habit', reward: { palette: 'wisteria' }, unit: 'ms',
+    check: (c) => {
+      let at = null, prog = { value: 0, target: HOUR };
+      for (const x of c.hs) {
+        let prevMax = 0;
+        x.s.forEach((st, i) => {
+          if (i > 0 && prevMax >= HOUR && st.dur > prevMax) { const t = st.start + prevMax; at = at === null ? t : Math.min(at, t); }
+          prevMax = Math.max(prevMax, st.dur);
+        });
+        if (x.s.length > 1 && x.prevBest >= HOUR && x.cur.dur / x.prevBest > prog.value / prog.target) {
+          prog = { value: x.cur.dur, target: x.prevBest };
+        }
+      }
+      return at !== null ? { value: 1, target: 1, done: true, at, unit: 'count' } : prog;
+    } },
+  { id: 'comeback', cat: 'Resilience', name: 'Comeback', desc: 'Reach a week on a habit you slipped on three times', reward: { item: 'deer' }, unit: 'ms',
+    check: (c) => {
+      let value = 0, at = null;
+      for (const x of c.hs) x.s.forEach((st, i) => {
+        if (i < 3) return;
+        value = Math.max(value, st.dur);
+        if (st.dur >= 7 * DAY) { const t = st.start + 7 * DAY; at = at === null ? t : Math.min(at, t); }
+      });
+      return { value, target: 7 * DAY, at };
+    } },
+  { id: 'reflect', cat: 'Resilience', name: 'Reflection', desc: 'Note what led to five slips', reward: { item: 'tea' }, unit: 'count',
+    check: (c) => ({ value: c.notes, target: 5 }) },
+
+  total('total100h', 'Hundred hours', 100 * HOUR, '100 hours', 'chochin'),
+  total('total30d', 'Thirty days of calm', 30 * DAY, '30 days', 'cherry'),
+  total('total100d', 'Hundred days', 100 * DAY, '100 days', 'teahouse'),
+  total('total365d', 'Year of calm', 365 * DAY, '365 days', 'moongate'),
+
+  { id: 'kept50', cat: 'Kept', name: 'Full purse', desc: 'Keep 50 that you would have spent', reward: { item: 'luckycat' }, unit: 'money',
+    check: (c) => ({ value: c.kept, target: 50 }) },
+  { id: 'kept500', cat: 'Kept', name: 'Treasure', desc: 'Keep 500 that you would have spent', reward: { item: 'goldcrane' }, unit: 'money',
+    check: (c) => ({ value: c.kept, target: 500 }) },
+  { id: 'time24h', cat: 'Kept', name: 'Found time', desc: 'Reclaim 24 hours of your life', reward: { item: 'bench' }, unit: 'min',
+    check: (c) => ({ value: c.reclaimed, target: 24 * 60 }) },
+
+  { id: 'designer', cat: 'Mastery', name: 'Garden designer', desc: 'Place 10 decorations in your garden', reward: { item: 'cairn' }, unit: 'count',
+    check: (c) => ({ value: c.items, target: 10 }) },
+  { id: 'collector', cat: 'Mastery', name: 'Collector', desc: 'Unlock 12 achievements', reward: { palette: 'frost' }, unit: 'count',
+    check: (c) => ({ value: Object.keys(c.unlocked).filter((k) => k !== 'collector' && k !== 'master').length, target: 12 }) },
+  { id: 'master', cat: 'Mastery', name: 'Master gardener', desc: 'Unlock every other achievement', reward: { palette: 'aurum' }, unit: 'count',
+    check: (c) => ({ value: Object.keys(c.unlocked).filter((k) => k !== 'master').length, target: ACHIEVEMENTS.length - 1 }) },
+];
+
+export function progress(a, c) {
+  const r = a.check(c);
+  return { ...r, unit: r.unit || a.unit, done: r.done ?? r.value >= r.target };
+}
+
+// Returns { id: isoDate } for achievements that are reached now but not yet recorded.
+export function newlyUnlocked(state, now) {
+  const unlocked = { ...(state.achievements || {}) };
+  const fresh = {};
+  for (let pass = 0; pass < 3; pass++) {
+    const c = context({ ...state, achievements: unlocked }, now);
+    let any = false;
+    for (const a of ACHIEVEMENTS) {
+      if (unlocked[a.id]) continue;
+      const r = progress(a, c);
+      if (!r.done) continue;
+      const at = new Date(r.at != null && r.at <= now ? r.at : now).toISOString();
+      unlocked[a.id] = fresh[a.id] = at;
+      any = true;
+    }
+    if (!any) break;
+  }
+  return fresh;
+}
+
+export function unlockedItems(achievements = {}) {
+  const set = new Set(Object.keys(ITEMS).filter((k) => ITEMS[k].starter));
+  for (const a of ACHIEVEMENTS) if (achievements[a.id] && a.reward.item) set.add(a.reward.item);
+  return set;
+}
+
+export function unlockedPalettes(achievements = {}) {
+  const set = new Set(Object.keys(PALETTES).filter((k) => !PALETTES[k].locked));
+  for (const a of ACHIEVEMENTS) if (achievements[a.id] && a.reward.palette) set.add(a.reward.palette);
+  return set;
+}
+
+export const achievementFor = (reward) =>
+  ACHIEVEMENTS.find((a) => a.reward.item === reward || a.reward.palette === reward);
