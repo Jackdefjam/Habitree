@@ -1,0 +1,15 @@
+# Build the image yourself instead of pulling it from GitHub:
+#   docker compose -f docker-compose.build.yml up -d --build
+services:
+  habitree:
+    build: .
+    container_name: habitree
+    restart: unless-stopped
+    ports:
+      - "6620:6620"
+    environment:
+      - APP_PASSWORD=change-me
+      - CURRENCY=EUR
+      - TZ=Europe/Berlin
+    volumes:
+      - ./data:/data

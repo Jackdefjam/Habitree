@@ -40,17 +40,29 @@ No dependencies, no database, no external requests: Node + one JSON file.
 
 ## Run on the Ugreen NAS (Docker)
 
-1. Copy this folder to the NAS, e.g. `/volume1/docker/habitree`.
-2. In `docker-compose.yml` set `APP_PASSWORD` (or leave it empty if it only runs in your home network).
-3. In the Docker app: **Project → Create**, choose this folder, build & start.
-   Or via SSH: `cd /volume1/docker/habitree && docker compose up -d --build`
-4. Open `http://<nas-ip>:6620`.
+Every push to `main` builds a ready-made image with GitHub Actions
+(`ghcr.io/jackdefjam/habitree:latest`, for Intel/AMD and ARM). The container is
+started and tested before the image is published.
 
-**Updating from the first version ("bonsai"):** replace the files (keep the `data` folder) and rebuild
-(`docker compose up -d --build`). If the old container still runs under the name `bonsai`, stop and remove it first. Your habits are kept; achievements for your past streaks
-are unlocked automatically on first start.
+1. **Once:** allow the NAS to download the image. New images on GitHub are private:
+   *Profile → Packages → habitree → Package settings → Change visibility → Public*.
+   Only the program becomes public – your code repository and your data stay private.
+   (Or keep it private and run `docker login ghcr.io -u Jackdefjam` on the NAS once,
+   with a token that has `read:packages` as password.)
+2. In the Docker app: **Project → Create**, name `habitree`, paste the content of
+   [`docker-compose.yml`](docker-compose.yml) and replace `change-me` with your own password.
+3. Deploy, then open `http://<nas-ip>:6620`.
 
-**Your data** is `./data/garden.json`. Include that folder in your NAS backups.
+**Updating:** Docker → Project `habitree` → pull the image again / redeploy.
+On the command line: `docker compose pull && docker compose up -d`.
+
+**Build it yourself instead:** `docker compose -f docker-compose.build.yml up -d --build`
+
+**Updating from the first version ("bonsai"):** stop and remove the old `bonsai` container,
+then use its `data` folder for Habitree (copy `garden.json` into the new project's `data` folder).
+Your habits are kept; achievements for your past streaks are unlocked automatically on first start.
+
+**Your data** is `./data/garden.json` inside the project folder. Include it in your NAS backups.
 
 ## Run locally
 
