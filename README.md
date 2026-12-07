@@ -26,6 +26,15 @@ Achievements are permanent – a slip never takes them away.
 where care, story and “I slipped” are one tap away. Swipe or use ← → to switch trees, and tap
 the tree to hear what it has to say (how long until its next stage, your reason, money kept …).
 
+**Shape your own tree** – every tree can be styled over the years, like a real bonsai:
+*Prune* branches (their side branches go with them; even the crown can come off), *Trim* or
+*Fill* single leaf pads, *Wire* branches up or down, set the trunk's lean, movement and
+height, and pick any pot the tree has already earned. A preview slider shows how the design
+looks at later stages – you can even plan branches that have not grown yet. The tree keeps
+your design as it grows (and after a slip).
+Nothing is final: undo / redo every step, cancel without saving, go *Back to natural growth*,
+or restore any of the last twelve saved versions.
+
 **Care mode** – inspired by *Bonsai Barber*: every few hours a little wild growth appears –
 stray shoots, suckers at the base, dead leaves, weeds in the pot. Open *Care*, pick the
 shears or the tweezers and snip or pluck until the tree is perfectly groomed again
@@ -64,6 +73,8 @@ No dependencies, no database, no external requests: Node + one JSON file.
 ![The garden](docs/garden.jpg)
 
 ![Trees with live timers and stages](docs/trees.jpg)
+
+![Shaping your own tree](docs/studio.jpg)
 
 ![Care mode](docs/care.jpg)
 

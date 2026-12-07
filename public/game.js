@@ -82,6 +82,31 @@ export const SCENES = {
 // ---------- care: wild growth comes back over time ----------
 export const WILD_EVERY = 5 * HOUR, WILD_MAX = 9;
 
+// ---------- pots: which pot a tree has reached ----------
+export const POT_NAMES = ['Kraft cup', 'Terracotta', 'Slate', 'Indigo glaze', 'Celadon', 'Black & gold'];
+export const potTierFor = (s) => (s >= 31 ? 5 : s >= 26 ? 4 : s >= 20 ? 3 : s >= 14 ? 2 : s >= 9 ? 1 : 0);
+
+// ---------- styling: what the gardener changed on a tree ----------
+// parts: 'apex', 'b0'..'b6' (branches), 'b0f0'..'b6f2' (side branches)
+export const PART_RE = /^(apex|b[0-6](f[0-2])?)$/;
+export function cleanStyle(x = {}) {
+  const num = (v, a, b, d = null) => (v === null || v === undefined || v === '' || !isFinite(+v) ? d : Math.max(a, Math.min(b, +v)));
+  const out = { cut: [], pad: {}, wire: {}, lean: null, move: null, height: null, pot: null };
+  if (!x || typeof x !== 'object') return out;
+  out.cut = [...new Set((Array.isArray(x.cut) ? x.cut : []).filter((p) => PART_RE.test(p)))].slice(0, 40);
+  for (const [k, v] of Object.entries(x.pad || {})) if (PART_RE.test(k) && num(v, 0.4, 1.4) !== null && Math.abs(v - 1) > 0.001) out.pad[k] = Math.round(num(v, 0.4, 1.4) * 100) / 100;
+  for (const [k, v] of Object.entries(x.wire || {})) if (/^b[0-6]$/.test(k) && num(v, -45, 45) !== null && Math.round(v)) out.wire[k] = Math.round(num(v, -45, 45));
+  out.lean = num(x.lean, -0.5, 0.5);
+  out.move = num(x.move, 0, 0.16);
+  out.height = num(x.height, 0.75, 1.2);
+  out.pot = x.pot === null || x.pot === undefined ? null : Math.round(num(x.pot, 0, 5, 0));
+  return out;
+}
+export const styleIsNatural = (st) => {
+  const c = cleanStyle(st);
+  return !c.cut.length && !Object.keys(c.pad).length && !Object.keys(c.wire).length && c.lean === null && c.move === null && c.height === null && c.pot === null;
+};
+
 // ---------- seasons (northern hemisphere, by month) ----------
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 export function seasonOf(date = new Date()) {

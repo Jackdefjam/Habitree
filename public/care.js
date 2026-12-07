@@ -85,7 +85,7 @@ export function openCare(h) {
   pending.clear();
   const info = stageInfo(now - currentStart(h));
   $('#careTitle', dlg).textContent = `Tend “${h.name}”`;
-  stage.innerHTML = renderBonsai(h.id, info.index, h.palette, { wild, title: h.name }) + '<svg class="care-trail"><polyline points=""/></svg>';
+  stage.innerHTML = renderBonsai(h.id, info.index, h.palette, { wild, title: h.name, style: h.style }) + '<svg class="care-trail"><polyline points=""/></svg>';
   // start with the tool that is needed most
   const kinds = [...stage.querySelectorAll('.wild')].map((g) => TOOL_FOR[g.dataset.kind]);
   setTool(kinds.filter((t) => t === 'tweezers').length > kinds.length / 2 ? 'tweezers' : 'shears');

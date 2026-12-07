@@ -6,6 +6,7 @@ import {
 import { sceneThumb } from './scenes.js';
 import * as Care from './care.js';
 import * as Orders from './topiary.js';
+import * as Studio from './studio.js';
 import { renderInsights, TRIGGERS } from './insights.js';
 import { renderBonsai, setSeason, getSeason } from './bonsai.js';
 import { renderItem, paletteArt } from './items.js';
@@ -188,6 +189,7 @@ function renderTrees() {
             <div class="next"></div>
             <div class="bench-actions">
               <button class="act act-care"><span class="ico">✂</span><span>Care</span><i class="act-badge" hidden></i></button>
+              <button class="act act-shape"><span class="ico">✎</span><span>Shape</span></button>
               <button class="act act-story"><span class="ico">❦</span><span>Story</span></button>
               <button class="act act-slip"><span class="ico">↺</span><span>I slipped</span></button>
             </div>
@@ -202,6 +204,7 @@ function renderTrees() {
     $('.next', wrap).onclick = () => step(1);
     $('.act-care', wrap).onclick = () => openCareFor(selected().id);
     $('.act-story', wrap).onclick = () => openDetail(selected().id);
+    $('.act-shape', wrap).onclick = () => Studio.openStudio(selected());
     $('.act-slip', wrap).onclick = () => openRelapse(selected().id);
     $('.bubble .pill', wrap).onclick = (e) => { e.stopPropagation(); openCareFor(selected().id); };
     // tap = talk, horizontal swipe = next/previous tree
@@ -296,9 +299,9 @@ function updateCard(h, now) {
   const ms = now - currentStart(h);
   const info = stageInfo(ms);
   const wild = wildOf(h, now);
-  const key = `${info.index}:${h.palette}:${wild.length}`;
+  const key = `${info.index}:${h.palette}:${wild.length}:${h.styleAt || ''}`;
   if (c.key !== key && !c.busy) {
-    c.el.querySelector('.slot-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false, zoom: true, wild });
+    c.el.querySelector('.slot-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false, zoom: true, wild, style: h.style });
     const b = c.el.querySelector('.slot-badge');
     b.hidden = wild.length < 3; b.textContent = `✂${wild.length}`;
     c.key = key;
@@ -307,9 +310,9 @@ function updateCard(h, now) {
   if (h.id !== selected()?.id) return;
 
   // the workbench
-  const fullKey = `${h.id}:${info.index}:${h.palette}:${wild.join(',')}`;
+  const fullKey = `${h.id}:${info.index}:${h.palette}:${wild.join(',')}:${h.styleAt || ''}`;
   if (bench.key !== fullKey && !bench.busy) {
-    $('.bench-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name, wild });
+    $('.bench-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name, wild, style: h.style });
     bench.key = fullKey;
     const badge = $('.act-care .act-badge');
     badge.hidden = !wild.length; badge.textContent = wild.length;
@@ -430,10 +433,11 @@ function checkStages(now) {
 function celebrate(h, idx) {
   const pal = PALETTES[h.palette] || PALETTES.moss;
   toast({
-    art: renderBonsai(h.id, idx, h.palette, { backdrop: false, zoom: true }),
+    art: renderBonsai(h.id, idx, h.palette, { backdrop: false, zoom: true, style: h.style }),
     title: `${h.name} grew`,
     text: `Stage ${idx} · ${STAGES[idx].name}`,
     small: true,
+    action: idx >= 9 ? ['Shape it', () => Studio.openStudio(h)] : null,
   });
   const c = cards.get(h.id);
   if (c) { c.el.classList.remove('hop'); void c.el.offsetWidth; c.el.classList.add('hop'); }
@@ -697,12 +701,13 @@ function openDetail(id) {
     <div class="path" id="dPath"></div>
     <div class="buttons" style="justify-content:space-between">
       <div><button class="link" id="dDelete">Remove tree</button></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="dEdit">Edit</button><button id="dCare">✂ Care</button><button class="danger" id="dRelapse">I slipped</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="dEdit">Edit</button><button id="dShape">✎ Shape</button><button id="dCare">✂ Care</button><button class="danger" id="dRelapse">I slipped</button></div>
     </div>`;
 
   $('#dEdit').onclick = () => openHabitForm(id);
   $('#dRelapse').onclick = () => openRelapse(id);
   $('#dCare').onclick = () => { $('#detailDlg').close(); openCareFor(id); };
+  $('#dShape').onclick = () => { $('#detailDlg').close(); Studio.openStudio(h); };
   $('#dDelete').onclick = async () => {
     if (!confirm(`Remove “${h.name}” and its whole history? Achievements you earned stay.`)) return;
     const s = await api('habits/' + id, { method: 'DELETE' });
@@ -729,10 +734,10 @@ function updateDetailLive(now) {
   const cur = all[all.length - 1];
   const best = Math.max(...all);
   const info = stageInfo(cur);
-  const key = h.palette + info.index;
+  const key = h.palette + info.index + (h.styleAt || '');
   const d = $('#detail');
   const wild = wildOf(h, now);
-  if (d.dataset.key !== key + wild.join(',')) { $('#detailTree').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name, wild }); d.dataset.key = key + wild.join(','); }
+  if (d.dataset.key !== key + wild.join(',')) { $('#detailTree').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name, wild, style: h.style }); d.dataset.key = key + wild.join(','); }
   $('#dStage').textContent = `Stage ${info.index} of ${MAX_STAGE} · ${info.name}`;
   $('#dNext').textContent = info.next ? `${info.next.name} in ${countdown(info.remaining)}` : 'Fully grown';
   $('#dCur').innerHTML = timerHTML(cur);
@@ -743,7 +748,7 @@ function updateDetailLive(now) {
   if (p.dataset.key !== key) {
     const bestIdx = stageInfo(best).index;
     p.innerHTML = STAGES.map((st, i) => `<div class="st ${i < info.index ? 'past' : i === info.index ? 'cur' : 'future'} ${i > info.index && i <= bestIdx ? 'best' : ''}" title="${esc(st.name)}">
-      ${renderBonsai(h.id, i, h.palette, { backdrop: false, zoom: true })}
+      ${renderBonsai(h.id, i, h.palette, { backdrop: false, zoom: true, style: h.style })}
       <span class="st-n">${i}</span><span class="st-name">${esc(st.name)}</span><span class="st-at">${shortAt(st.at)}</span>
     </div>`).join('');
     p.dataset.key = key;
@@ -789,6 +794,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 Care.initCare($('#careDlg'), {
   save: async (id, cut) => setState(await api(`habits/${id}/care`, { method: 'POST', body: { cut } })),
   celebrate: (host) => confetti(host, ['#a3b985', '#7f9b62', '#f3d983', '#e6b84a']),
+});
+
+Studio.initStudio($('#studioDlg'), {
+  save: async (id, style) => setState(await api(`habits/${id}/style`, { method: 'PUT', body: { style } })),
 });
 
 Orders.initOrders($('#orderDlg'), {

@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   ITEMS, SCENES, PALETTES, MAX_STAGE, newlyUnlocked, unlockedItems, unlockedPalettes, unlockedScenes, wildOf, currentStart, stageInfo,
-  ACHIEVEMENTS, SHAPES, ordersOf, takeOrder, orderAt,
+  ACHIEVEMENTS, SHAPES, ordersOf, takeOrder, orderAt, cleanStyle, styleIsNatural, potTierFor, streaksOf,
 } from './public/game.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -455,6 +455,22 @@ async function api(req, res, parts) {
       return send(res, 200, state());
     }
     return send(res, 405, { error: 'method not allowed' });
+  }
+
+  // the gardener's styling – every saved version is kept, so nothing is ever lost
+  if (sub === 'style' && method === 'PUT') {
+    const b = await readBody(req), now = new Date().toISOString();
+    const next = cleanStyle(b.style);
+    const best = Math.max(...streaksOf(habit, Date.now()).map((x) => x.dur));
+    if (next.pot !== null && next.pot > potTierFor(stageInfo(best).index)) next.pot = null;
+    const prev = cleanStyle(habit.style);
+    if (JSON.stringify(prev) !== JSON.stringify(next)) {
+      if (!styleIsNatural(prev)) habit.styleHistory = [...(habit.styleHistory || []), { at: habit.styleAt || now, style: prev }].slice(-12);
+      if (styleIsNatural(next)) delete habit.style; else habit.style = next;
+      habit.styleAt = now;
+      save();
+    }
+    return send(res, 200, state());
   }
 
   if (sub === 'care' && method === 'POST') {

@@ -145,6 +145,58 @@
     </div>
   </dialog>
 
+  <!-- styling studio -->
+  <dialog id="studioDlg" class="wide">
+    <div class="sheet">
+      <div class="detail-head">
+        <div><h2 id="studioTitle"></h2><p class="muted" id="studioSub"></p></div>
+        <button class="close" id="studioX" aria-label="Close">×</button>
+      </div>
+      <div class="studio-grid">
+        <div>
+          <div class="care-stage studio-stage" id="studioStage" data-tool="prune"></div>
+          <label class="studio-preview"><span>Preview at stage <b id="studioStageNo"></b></span>
+            <input type="range" id="studioPreview" min="9" max="32" step="1"></label>
+        </div>
+        <div class="studio-side">
+          <div class="tool-pick four">
+            <button class="tool on" data-stool="prune" title="Prune (1)">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="13" cy="35" r="7" fill="none" stroke="#b9503a" stroke-width="4"/><circle cx="31" cy="38" r="7" fill="none" stroke="#b9503a" stroke-width="4"/><path d="M17,30 L40,6 M26,32 L30,8" stroke="#6b6660" stroke-width="3.4" stroke-linecap="round"/></svg>
+              <span>Prune<small>remove a branch</small></span></button>
+            <button class="tool" data-stool="trim" title="Trim (2)">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8,30 A16,10 0 0 1 40,30Z" fill="#7f9b62"/><path d="M14,30 A10,6 0 0 1 34,30Z" fill="#abc088"/><path d="M24,6 v12 M18,12 l6,6 l6,-6" stroke="#6b6660" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+              <span>Trim<small>smaller pad</small></span></button>
+            <button class="tool" data-stool="grow" title="Fill (3)">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M4,34 A20,13 0 0 1 44,34Z" fill="#7f9b62"/><path d="M11,34 A13,8 0 0 1 37,34Z" fill="#abc088"/><path d="M24,18 v-12 M18,12 l6,-6 l6,6" stroke="#6b6660" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+              <span>Fill<small>fuller pad</small></span></button>
+            <button class="tool" data-stool="wire" title="Wire (4)">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8,38 C16,30 20,34 26,24 S36,10 42,8" stroke="#8a6a50" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M10,40 l4,-6 M16,34 l4,-6 M22,28 l4,-6 M28,20 l4,-6 M34,14 l4,-6" stroke="#c97b3a" stroke-width="2"/></svg>
+              <span>Wire<small>bend a branch</small></span></button>
+          </div>
+          <p class="care-tip" id="studioTip"></p>
+          <div class="studio-sliders" id="studioSliders">
+            <label><span>Trunk lean <button type="button" class="link" data-natural="lean" hidden>natural</button></span><input type="range" name="lean" min="-50" max="50"></label>
+            <label><span>Movement <button type="button" class="link" data-natural="move" hidden>natural</button></span><input type="range" name="move" min="0" max="16"></label>
+            <label><span>Height <button type="button" class="link" data-natural="height" hidden>natural</button></span><input type="range" name="height" min="75" max="120"></label>
+          </div>
+          <span class="studio-label">Pot</span>
+          <div class="studio-pots" id="studioPots"></div>
+          <div class="studio-history" id="studioHistory"></div>
+          <p class="muted small" id="studioSummary"></p>
+          <div class="studio-actions">
+            <button id="studioUndo" title="Undo (Ctrl+Z)">↶ Undo</button>
+            <button id="studioRedo" title="Redo (Ctrl+Y)">↷ Redo</button>
+            <button id="studioReset" class="link">Back to natural growth</button>
+          </div>
+          <div class="buttons">
+            <button class="ghost" id="studioCancel">Cancel</button>
+            <button class="primary" id="studioSave">Save shape</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- shaping order -->
   <dialog id="orderDlg" class="wide">
     <div class="sheet">

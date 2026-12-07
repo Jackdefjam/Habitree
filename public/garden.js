@@ -259,9 +259,9 @@ export function tick(now) {
     const ms = now - currentStart(h);
     const info = stageInfo(ms);
     const wild = wildOf(h, now);
-    const key = `${info.index}:${h.palette}:${wild.join(',')}`;
+    const key = `${info.index}:${h.palette}:${wild.join(',')}:${h.styleAt || ''}`;
     if (el._key !== key && !el._busy) {
-      el.querySelector('.g-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false, wild });
+      el.querySelector('.g-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false, wild, style: h.style });
       el._key = key;
     }
     const t = shortStreak(ms) + (wild.length >= 3 ? ' ✂' : '');

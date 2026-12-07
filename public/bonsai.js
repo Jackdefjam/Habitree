@@ -1,7 +1,7 @@
 // Papercraft bonsai. Same seed => same tree character; the stage (0–32) decides how far it has grown.
 // Returns an SVG string, viewBox 200 x 200, soil line at y = 164.
 
-import { PALETTES, MAX_STAGE } from './game.js';
+import { PALETTES, MAX_STAGE, potTierFor, cleanStyle } from './game.js';
 import { f, rng, smooth, scallop, P, fold, hard, G, gshadow, star, crane, SH } from './paper.js';
 
 const BARK = { light: '#957459', dark: '#6e533f', line: '#5a4232' };
@@ -27,7 +27,7 @@ export function traits(s) {
     jin: s >= 28,
     crane: s >= 30,
     sparkle: s >= 32,
-    pot: s >= 31 ? 5 : s >= 26 ? 4 : s >= 20 ? 3 : s >= 14 ? 2 : s >= 9 ? 1 : 0,
+    pot: potTierFor(s),
   };
 }
 // stage at which branch i first appears
@@ -205,7 +205,7 @@ function limb(center, widths, light = BARK.light, dark = BARK.dark) {
   return P(poly(A, C), light) + P(poly(C, B), dark);
 }
 
-function pad(cx, cy, R, layers, pal, jit, gold) {
+function pad(cx, cy, R, layers, pal, jit, gold, part = '') {
   const w = R * 2.4, h = R * 1.05;
   const specs = layers === 1
     ? [[cx, cy, w, h, pal.mid]]
@@ -225,7 +225,7 @@ function pad(cx, cy, R, layers, pal, jit, gold) {
     const d = scallop(x + ww * 0.02, y - hh * 0.42, ww * 0.9, hh * 0.58, Math.max(3, Math.round(ww / (R * 0.5))), jit.slice(3));
     out += `<path d="${d}" fill="${SNOW_SH}" opacity=".35" transform="translate(0 1)"/>` + P(d, SNOW_C);
   }
-  return `<g class="pad" style="--d:${((cx * 7 + cy) % 10) / 10}" filter="url(#pc)">${out}</g>`;
+  return `<g class="pad"${part ? ` data-part="${part}"` : ''} style="--d:${((cx * 7 + cy) % 10) / 10}" filter="url(#pc)">${out}</g>`;
 }
 
 function moss(cx, w, light = '#a7bd7d', dark = '#7d9a58') {
@@ -236,13 +236,15 @@ function moss(cx, w, light = '#a7bd7d', dark = '#7d9a58') {
 // ---------- the tree ----------
 function grownTree(s, T, pal, ch) {
   const { g } = T;
-  const H = 26 + 84 * g, W = 3.4 + 18 * Math.pow(g, 0.9);
+  const st = ch.style;
+  const cut = new Set(st.cut);
+  const H = (26 + 84 * g) * (st.height ?? 1), W = 3.4 + 18 * Math.pow(g, 0.9);
   const trunkAt = (t) => [
     100 + ch.lean * H * 0.4 * t + Math.sin(t * Math.PI * ch.wobFreq + ch.wobPhase) * ch.wobAmp * H * t,
     BASE - H * t,
   ];
   const widthAt = (t) => W * (1 - 0.7 * t) * (t < 0.1 ? 1 + (0.1 - t) * 4 : 1);
-  const soilRx = POTS[T.pot].soil;
+  const soilRx = POTS[ch.pot].soil;
 
   let back = '', limbs = '', pads = '', front = '';
 
@@ -261,21 +263,26 @@ function grownTree(s, T, pal, ch) {
   ch.branches.forEach((b, i) => {
     const fk = [0, 1, 2].map((j) => ({ u: [0.42, 0.62, 0.8][j] + (fr() - 0.5) * 0.08, ang: [38, -18, 62][j] + (fr() - 0.5) * 16, len: 0.34 + fr() * 0.16, jit: Array.from({ length: 8 }, () => fr()) }));
     if (i >= T.nb) return;
+    const id = 'b' + i;
+    if (cut.has(id)) return; // pruned by the gardener – its side branches go with it
     const bg = Math.min(1, 0.35 + 0.2 * (s - branchStage(i)));
+    const elev = Math.max(-0.75, Math.min(1.15, b.elev + ((st.wire[id] || 0) * Math.PI) / 180));
     const A0 = trunkAt(b.t);
     const A = [A0[0] + b.side * widthAt(b.t) * 0.25, A0[1]];
     const L = H * (0.48 - 0.26 * b.t) * b.len * Math.pow(bg, 0.7);
-    const E = [Math.max(26, Math.min(174, A[0] + Math.cos(b.elev) * b.side * L)), A[1] - Math.sin(b.elev) * L];
+    const E = [Math.max(22, Math.min(178, A[0] + Math.cos(elev) * b.side * L)), A[1] - Math.sin(elev) * L];
     const M1 = [A[0] + (E[0] - A[0]) * 0.35, A[1] + (E[1] - A[1]) * 0.35 - L * b.bend * 0.5];
     const M2 = [A[0] + (E[0] - A[0]) * 0.7, A[1] + (E[1] - A[1]) * 0.7 - L * b.bend * 0.3];
     const w0 = widthAt(b.t) * (0.5 + 0.3 * g);
-    limbs += limb([A, M1, M2, E], [w0, w0 * 0.82, w0 * 0.62, Math.max(0.9, w0 * 0.38)]);
-    const R = (5 + 12 * g) * (0.95 - b.t * 0.3) * Math.pow(bg, 0.8);
-    padList.push({ cx: E[0], cy: E[1] - R * 0.12, R, jit: b.jit, slots: b.slots });
+    limbs += `<g data-part="${id}">${limb([A, M1, M2, E], [w0, w0 * 0.82, w0 * 0.62, Math.max(0.9, w0 * 0.38)])}</g>`;
+    const R = (5 + 12 * g) * (0.95 - b.t * 0.3) * Math.pow(bg, 0.8) * (st.pad[id] ?? 1);
+    padList.push({ cx: E[0], cy: E[1] - R * 0.12, R, jit: b.jit, slots: b.slots, part: id });
     // side branches (ramification)
     if (bg < 0.75) return;
     const dx = E[0] - A[0], dy = E[1] - A[1], dl = Math.hypot(dx, dy) || 1;
     fk.slice(0, nForks).forEach((k, j) => {
+      const fid = id + 'f' + j;
+      if (cut.has(fid)) return;
       const fa = Math.min(1, 0.45 + 0.15 * (s - FORK_AT[j]));
       const F = [A[0] + dx * k.u, A[1] + dy * k.u - L * b.bend * 0.4];
       const rot = (deg) => { const a = (deg * Math.PI) / 180; return [(dx * Math.cos(a) - dy * Math.sin(a)) / dl, (dx * Math.sin(a) + dy * Math.cos(a)) / dl]; };
@@ -285,9 +292,9 @@ function grownTree(s, T, pal, ch) {
       const fl = L * k.len * fa;
       const FE = [Math.max(22, Math.min(178, F[0] + v[0] * fl)), F[1] + v[1] * fl];
       const wf = Math.max(0.8, w0 * (1 - k.u * 0.55) * 0.62);
-      limbs += limb([F, [(F[0] + FE[0]) / 2, (F[1] + FE[1]) / 2 - fl * 0.08], FE], [wf, wf * 0.7, Math.max(0.6, wf * 0.4)]);
-      const r = R * (0.48 + 0.1 * fa) * Math.pow(fa, 0.6);
-      forkPads.push({ cx: FE[0], cy: FE[1] - r * 0.15, R: r, jit: k.jit });
+      limbs += `<g data-part="${fid}">${limb([F, [(F[0] + FE[0]) / 2, (F[1] + FE[1]) / 2 - fl * 0.08], FE], [wf, wf * 0.7, Math.max(0.6, wf * 0.4)])}</g>`;
+      const r = (R / (st.pad[id] ?? 1)) * (0.48 + 0.1 * fa) * Math.pow(fa, 0.6) * (st.pad[fid] ?? 1);
+      forkPads.push({ cx: FE[0], cy: FE[1] - r * 0.15, R: r, jit: k.jit, part: fid });
     });
   });
 
@@ -322,11 +329,15 @@ function grownTree(s, T, pal, ch) {
 
   // apex
   const top = trunkAt(1);
-  const apexR = 6 + 16 * Math.pow(g, 0.8);
-  padList.unshift({ cx: top[0], cy: top[1] - apexR * 0.15, R: apexR, jit: ch.apexJit, slots: ch.apexSlots, apex: true });
-  for (const p of forkPads) back += pad(p.cx, p.cy, p.R, Math.max(1, T.layers - 1), pal, p.jit, false);
-  for (const p of padList.slice(1)) pads += pad(p.cx, p.cy, p.R, T.layers, pal, p.jit, T.sparkle);
-  pads += pad(padList[0].cx, padList[0].cy, padList[0].R, T.layers, pal, padList[0].jit, T.sparkle);
+  const apexR = (6 + 16 * Math.pow(g, 0.8)) * (st.pad.apex ?? 1);
+  if (!cut.has('apex')) padList.unshift({ cx: top[0], cy: top[1] - apexR * 0.15, R: apexR, jit: ch.apexJit, slots: ch.apexSlots, apex: true, part: 'apex' });
+  else { // the crown was taken off: a fresh cut on the trunk
+    const w = widthAt(1);
+    limbs += `<ellipse cx="${f(top[0])}" cy="${f(top[1])}" rx="${f(w * 0.55)}" ry="${f(w * 0.22)}" fill="#e6d2b0" stroke="${BARK.dark}" stroke-width=".6"/>`;
+  }
+  for (const p of forkPads) back += pad(p.cx, p.cy, p.R, Math.max(1, T.layers - 1), pal, p.jit, false, p.part);
+  const order = padList.filter((p) => !p.apex).concat(padList.filter((p) => p.apex)); // the crown on top
+  for (const p of order) pads += pad(p.cx, p.cy, p.R, T.layers, pal, p.jit, T.sparkle, p.part);
 
   // blossoms
   let flowers = '', count = 0;
@@ -358,7 +369,7 @@ function grownTree(s, T, pal, ch) {
   }
 
   let extra = '';
-  if (T.crane) {
+  if (T.crane && padList.length) {
     const p = padList[0];
     extra += `<g filter="url(#pc)" transform="translate(${f(p.cx + p.R * 0.15)} ${f(p.cy - p.R * 1.02 - 14.5)}) scale(.19)">${crane()}</g>`;
   }
@@ -418,7 +429,15 @@ function wildPiece(k, geo, seed, s, pal) {
   return `<g class="wild" data-k="${k}" data-kind="${kind}">${body}${hit}</g>`;
 }
 
-export function renderBonsai(seed, stage, paletteKey = 'moss', { backdrop: withBackdrop = true, zoom = withBackdrop, title = '', wild = [], season } = {}) {
+// the tree's own (unstyled) trunk character – same random sequence as renderBonsai
+export function naturalOf(seed) {
+  const r = rng(String(seed));
+  const lean = (r() - 0.5) * 0.7;
+  r(); r();
+  return { lean, move: 0.05 + r() * 0.06 };
+}
+
+export function renderBonsai(seed, stage, paletteKey = 'moss', { backdrop: withBackdrop = true, zoom = withBackdrop, title = '', wild = [], season, style = null } = {}) {
   const se = season === undefined ? SEASON : season;
   SEASON_NOW = se;
   SNOW = se === 'winter';
@@ -446,13 +465,19 @@ export function renderBonsai(seed, stage, paletteKey = 'moss', { backdrop: withB
   }));
   ch.apexJit = jit();
   ch.apexSlots = slots();
+  // the gardener's styling goes on top of the natural character
+  const st = cleanStyle(style || {});
+  ch.style = st;
+  if (st.lean !== null) ch.lean = st.lean;
+  if (st.move !== null) ch.wobAmp = st.move;
+  ch.pot = st.pot !== null ? st.pot : T.pot;
   const seedRot = (rnd() - 0.5) * 30;
 
-  const grown = T.tree ? grownTree(s, T, pal, ch) : { svg: `<g class="tree">${seedling(s, pal, seedRot)}</g>`, geo: { pads: [], W: 2, soilRx: POTS[T.pot].soil } };
+  const grown = T.tree ? grownTree(s, T, pal, ch) : { svg: `<g class="tree">${seedling(s, pal, seedRot)}</g>`, geo: { pads: [], W: 2, soilRx: POTS[ch.pot].soil } };
   const body = grown.svg + (wild.length ? `<g class="wilds" filter="url(#pc)">${wild.map((k) => wildPiece(k, grown.geo, String(seed), s, pal)).join('')}</g>` : '');
   // the camera follows the growth: tiny stages are shown close up
   const z = zoom ? (s >= 14 ? 1 : 1 + (0.8 * (14 - s)) / 14) : 1;
   const w = 200 / z, x0 = 100 - w / 2, y0 = 198 - w;
   return `<svg viewBox="${f(x0)} ${f(y0)} ${f(w)} ${f(w)}" xmlns="http://www.w3.org/2000/svg" class="bonsai" role="img"${title ? ` aria-label="${title}"` : ''}>` +
-    (withBackdrop ? backdrop(pal, x0, y0, w) : '') + pot(T.pot) + body + '</svg>';
+    (withBackdrop ? backdrop(pal, x0, y0, w) : '') + pot(ch.pot) + body + '</svg>';
 }

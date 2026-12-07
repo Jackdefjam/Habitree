@@ -39,7 +39,7 @@ jobs:
           docker run -d --name habitree-test -p 6620:6620 -e APP_PASSWORD= habitree:test
           for i in $(seq 1 30); do curl -fs http://localhost:6620/api/session >/dev/null && break; sleep 1; done
           curl -fs http://localhost:6620/ | grep -q "<title>Habitree</title>"
-          for f in app.js game.js bonsai.js items.js garden.js paper.js scenes.js care.js insights.js topiary.js style.css; do curl -fs -o /dev/null "http://localhost:6620/$f"; done
+          for f in app.js game.js bonsai.js items.js garden.js paper.js scenes.js care.js insights.js topiary.js studio.js style.css; do curl -fs -o /dev/null "http://localhost:6620/$f"; done
           curl -fs -X POST http://localhost:6620/api/habits -H 'Content-Type: application/json' -d '{"name":"CI test"}' | grep -q '"CI test"'
           curl -fs http://localhost:6620/api/state | grep -q '"seed"'
           docker exec habitree-test test -s /data/garden.json
