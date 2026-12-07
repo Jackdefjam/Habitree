@@ -87,10 +87,42 @@ const POTS = [
   },
 ];
 
+// ---------- seasons ----------
+// The app sets the current season once (auto by date, or fixed in the settings).
+let SEASON = null;
+let SNOW = false, SEASON_NOW = null; // set while one tree is being drawn
+export function setSeason(season) { SEASON = season || null; }
+export function getSeason() { return SEASON; }
+
+const SNOW_C = '#fdfdf9', SNOW_SH = '#9fb0bd';
+// autumn colours per leaf palette (pine and the special palettes stay as they are)
+const AUTUMN = {
+  moss:     { dark: '#9a5a2a', mid: '#c98a3c', light: '#e8b85c' },
+  maple:    { dark: '#7c1f17', mid: '#b33a26', light: '#e2673f' },
+  blossom:  { dark: '#a8442e', mid: '#d06a3f', light: '#ee9c64' },
+  ginkgo:   { dark: '#c4930f', mid: '#ecc21f', light: '#f8e27a' },
+  wisteria: { dark: '#8a4a3a', mid: '#b86d45', light: '#e0a368' },
+};
+function mix(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (sh) => Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t);
+  return '#' + ((1 << 24) + (ch(16) << 16) + (ch(8) << 8) + ch(0)).toString(16).slice(1);
+}
+function seasonal(pal, key, season) {
+  if (season === 'autumn' && AUTUMN[key]) return { ...pal, ...AUTUMN[key] };
+  if (season === 'winter') return { ...pal, dark: mix(pal.dark, '#7d8a86', 0.22), mid: mix(pal.mid, '#93a09c', 0.22), light: mix(pal.light, '#c2ccc8', 0.22) };
+  return pal;
+}
+
 function pot(tier) {
   const p = POTS[tier];
+  let snow = '';
+  if (SNOW) {
+    const d = scallop(100, 163.4, p.soil * 2 + 8, 3.6, Math.round(p.soil / 4), [0.3, 0.8, 0.5, 0.2]);
+    snow = hard(d, 0.25, 0, 0.9) + P(d, SNOW_C);
+  }
   return gshadow(100, 190.5, p.shadow, 3.4, 0.14) + G(p.draw()) +
-    `<ellipse cx="100" cy="163.8" rx="${p.soil}" ry="2.3" fill="${SOIL}"/>`;
+    `<ellipse cx="100" cy="163.8" rx="${p.soil}" ry="2.3" fill="${SNOW ? '#eef0ec' : SOIL}"/>` + (snow ? G(snow) : '');
 }
 
 // ---------- backdrop for cards ----------
@@ -188,6 +220,11 @@ function pad(cx, cy, R, layers, pal, jit, gold) {
     if (i) out += hard(d, 0.22, 0.4, 1.1);
     out += P(d, col);
   });
+  if (SNOW) { // a blanket of snow on the top layer
+    const [x, y, ww, hh] = specs[specs.length - 1];
+    const d = scallop(x + ww * 0.02, y - hh * 0.42, ww * 0.9, hh * 0.58, Math.max(3, Math.round(ww / (R * 0.5))), jit.slice(3));
+    out += `<path d="${d}" fill="${SNOW_SH}" opacity=".35" transform="translate(0 1)"/>` + P(d, SNOW_C);
+  }
   return `<g class="pad" style="--d:${((cx * 7 + cy) % 10) / 10}" filter="url(#pc)">${out}</g>`;
 }
 
@@ -309,6 +346,17 @@ function grownTree(s, T, pal, ch) {
     count++;
   }
 
+  // spring: fresh buds all over the crown
+  if (SEASON_NOW === 'spring') {
+    const br = rng(ch.seed + ':buds');
+    for (const p of [...padList, ...forkPads]) {
+      for (let i = 0; i < 2 + Math.round(p.R / 9); i++) {
+        const x = p.cx + (br() * 2 - 1) * p.R * 0.85, y = p.cy - p.R * (0.25 + br() * 0.6), r = 1.1 + br() * 0.7;
+        flowers += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r + 0.5)}" fill="#e994a8"/><circle cx="${f(x - 0.3)}" cy="${f(y - 0.3)}" r="${f(r * 0.6)}" fill="#fbd9e0"/>`;
+      }
+    }
+  }
+
   let extra = '';
   if (T.crane) {
     const p = padList[0];
@@ -370,8 +418,11 @@ function wildPiece(k, geo, seed, s, pal) {
   return `<g class="wild" data-k="${k}" data-kind="${kind}">${body}${hit}</g>`;
 }
 
-export function renderBonsai(seed, stage, paletteKey = 'moss', { backdrop: withBackdrop = true, zoom = withBackdrop, title = '', wild = [] } = {}) {
-  const pal = PALETTES[paletteKey] || PALETTES.moss;
+export function renderBonsai(seed, stage, paletteKey = 'moss', { backdrop: withBackdrop = true, zoom = withBackdrop, title = '', wild = [], season } = {}) {
+  const se = season === undefined ? SEASON : season;
+  SEASON_NOW = se;
+  SNOW = se === 'winter';
+  const pal = seasonal(PALETTES[paletteKey] || PALETTES.moss, paletteKey, se);
   const s = Math.max(0, Math.min(MAX_STAGE, stage | 0));
   const T = traits(s);
   const rnd = rng(String(seed));

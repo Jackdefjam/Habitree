@@ -11,6 +11,24 @@ function hedge(y, step, r, color, seed) {
   return `<path d="${d} L${W + 20},${y + 140} L-20,${y + 140}Z" fill="${color}" filter="url(#pcBig)"/>`;
 }
 
+// in winter the same hedge is drawn twice: white first, the green one a little lower,
+// so a rim of snow stays visible on top of every bump
+function hedgeS(y, step, r, color, seed, snow) {
+  return snow ? hedge(y, step, r, '#fbfbf7', seed) + hedge(y + 7, step, r, color, seed) : hedge(y, step, r, color, seed);
+}
+
+function butterflies(n, seed) {
+  const r = rng(seed), cols = ['#f2c14e', '#ffffff', '#e88a6a', '#9cc0d8'];
+  let out = '';
+  for (let i = 0; i < n; i++) {
+    const y = 470 + r() * 300, dur = 30 + r() * 25, c = cols[i % cols.length];
+    out += `<g class="fx-fly" style="--dur:${f(dur)}s;--del:-${f(r() * dur)}s"><g transform="translate(0 ${f(y)})">
+      <g class="bfly"><path d="M0,0 C-10,-14 -16,-2 -9,3 C-13,8 -6,12 0,2Z" fill="${c}"/><path d="M0,0 C10,-14 16,-2 9,3 C13,8 6,12 0,2Z" fill="${c}"/></g>
+      <path d="M0,-3 L0,4" stroke="#4b453e" stroke-width="1.6"/></g></g>`;
+  }
+  return out;
+}
+
 function rakes(dark, light) {
   let out = '', y = 418, gap = 10;
   while (y < 860) {
@@ -138,23 +156,29 @@ const SCENE = {
   },
 };
 
-export function sceneSVG(id = 'dawn') {
+export function sceneSVG(id = 'dawn', season = null) {
   const s = SCENE[id] || SCENE.dawn;
   const sea = id === 'sea';
+  const snow = season === 'winter';
   const bg = `<svg class="g-bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
     <rect width="${W}" height="${H}" fill="${s.sky}"/>
     ${s.back()}${s.hills()}
-    ${sea ? '' : hedge(372, 52, 34, s.hedge[0], 5)}${hedge(sea ? 392 : 388, 66, 44, s.hedge[1], 3)}
+    ${sea ? '' : hedgeS(372, 52, 34, s.hedge[0], 5, snow)}${hedgeS(sea ? 392 : 388, 66, 44, s.hedge[1], 3, snow)}
     <path d="M-20,404 C300,394 600,410 900,400 C1200,392 1400,404 1620,398 L1620,920 L-20,920Z" fill="${s.sand}" filter="url(#pcBig)"/>
     ${rakes(s.rake[0], s.rake[1])}
-    ${hedge(872, 40, 26, s.grass[0], 4)}${hedge(886, 46, 30, s.grass[1], 6)}
+    ${hedgeS(872, 40, 26, s.grass[0], 4, snow)}${hedgeS(886, 46, 30, s.grass[1], 6, snow)}
   </svg>`;
-  const fx = s.fx ? `<svg class="g-fx" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${s.fx()}</svg>` : '';
+  // seasonal particles: snow replaces the scene's own, spring and autumn only add where the scene has none
+  let particles = s.fx ? s.fx() : '';
+  if (snow) particles = falling(70, 'snow', 'M0,-3 A3,3 0 1,0 0.1,-3Z', ['#ffffff', '#f4f7f8', '#e9eef0']);
+  else if (season === 'spring' && !s.fx) particles = butterflies(4, 'bf');
+  else if (season === 'autumn' && !s.fx) particles = falling(14, 'aut', LEAF, ['#c4552f', '#de8a3c', '#e9b34d']);
+  const fx = particles ? `<svg class="g-fx" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${particles}</svg>` : '';
   return { bg, fx };
 }
 
 // small, static preview (used in the scene picker and on achievement medals)
 export function sceneThumb(id) {
-  const { bg, fx } = sceneSVG(id);
+  const { bg, fx } = sceneSVG(id, null);
   return `<span class="scene-thumb">${bg}${fx}</span>`;
 }

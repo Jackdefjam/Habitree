@@ -262,6 +262,22 @@ const ART = {
     fold('M8,48 L132,48 L127,54 L13,54Z', C.woodL, C.wood, 'cpT') + fold(rect(13, 54, 114, 6), C.wood, C.woodD) +
     `<path d="M12,50.6 H128 M10,52.4 H130" stroke="${C.woodD}" stroke-width=".6" opacity=".7"/>`)],
 
+  karikomi: [160, 80, () => {
+    const dome = (x, w, h, base = 80) => `M${x - w / 2},${base} C${x - w / 2},${base - h * 1.3} ${x + w / 2},${base - h * 1.3} ${x + w / 2},${base}Z`;
+    const flowers = [[40, 50], [52, 44], [30, 58], [104, 40], [118, 47], [96, 52], [74, 60]].map(([x, y]) => P(star(x, y, 2.4, 5, 0.5), '#ef9fb4')).join('');
+    return gshadow(80, 79, 72, 4, 0.12) +
+      G(fold(dome(112, 70, 42), C.leaf, C.leafD) + hard(dome(42, 68, 38)) + fold(dome(42, 68, 38), C.leafL, C.leaf) +
+        hard(dome(80, 46, 26)) + fold(dome(80, 46, 26), '#9fbb78', '#7f9b5c') + flowers);
+  }],
+
+  stand: [90, 110, () => gshadow(45, 109, 34, 3.5) + G(
+    fold(rect(16, 76, 6, 34) + rect(68, 76, 6, 34), C.wood, C.woodD) + fold(rect(18, 96, 54, 4), C.wood, C.woodD, 'cpT') +
+    fold('M8,70 L82,70 L80,77 L10,77Z', C.woodL, C.wood, 'cpT') +
+    fold('M30,60 L60,60 L57,70 L33,70Z', '#62605a', '#4e4c48') + ell(45, 60, 14, 1.6, '#5a4331')) + G(
+    fold('M43,60 L48,60 Q47,48 41,40 L38,42 Q44,50 43,60Z', '#957459', '#6e533f') +
+    P(scallop(36, 42, 26, 12, 4, [0.4, 0.7]), '#5c7848') + P(scallop(54, 34, 24, 11, 4, [0.6, 0.2]), '#5c7848') +
+    P(scallop(42, 26, 24, 12, 4, [0.3, 0.8]), '#7f9b62') + P(scallop(40, 22, 12, 6, 3, [0.5]), '#abc088'))],
+
   cairn: [60, 110, () => {
     const stones = [[46, 14, 0], [38, 12, 2], [31, 11, -2], [23, 9, 1], [15, 8, -1]];
     let y = 110, out = '';

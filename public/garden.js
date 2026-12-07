@@ -2,7 +2,7 @@
 
 import { ITEMS, SCENES, stageInfo, currentStart, unlockedItems, unlockedScenes, achievementFor, wildOf } from './game.js';
 import { renderItem } from './items.js';
-import { renderBonsai } from './bonsai.js';
+import { renderBonsai, getSeason } from './bonsai.js';
 import { sceneSVG, sceneThumb } from './scenes.js';
 import { f, smooth } from './paper.js';
 
@@ -66,12 +66,12 @@ function renderWater() {
 }
 
 function renderScene() {
-  const id = (st && st.garden.scene) || 'dawn';
-  if (sceneShown === id) return;
-  const { bg, fx } = sceneSVG(id);
+  const id = (st && st.garden.scene) || 'dawn', season = getSeason();
+  if (sceneShown === id + ':' + season) return;
+  const { bg, fx } = sceneSVG(id, season);
   bgWrap.innerHTML = bg;
   fxWrap.innerHTML = fx;
-  sceneShown = id;
+  sceneShown = id + ':' + season;
 }
 
 // ---------- setup ----------

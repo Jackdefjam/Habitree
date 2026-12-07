@@ -1,10 +1,13 @@
 import {
   STAGES, MAX_STAGE, stageInfo, PALETTES, ITEMS, ACHIEVEMENTS, CATS, context, progress,
   newlyUnlocked, unlockedPalettes, achievementFor, streaksOf, currentStart, DAY, HOUR, MIN, SCENES, wildOf, WILD_MAX,
+  seasonOf, ordersOf, orderAt, SHAPES,
 } from './game.js';
 import { sceneThumb } from './scenes.js';
 import * as Care from './care.js';
-import { renderBonsai } from './bonsai.js';
+import * as Orders from './topiary.js';
+import { renderInsights, TRIGGERS } from './insights.js';
+import { renderBonsai, setSeason, getSeason } from './bonsai.js';
 import { renderItem, paletteArt } from './items.js';
 import * as Garden from './garden.js';
 
@@ -100,12 +103,22 @@ async function refresh() {
   try { setState(await api('state')); } finally { refreshing = false; }
 }
 
+function effectiveSeason() {
+  const pick = (state.settings && state.settings.season) || 'auto';
+  return pick === 'auto' ? seasonOf(new Date()) : pick === 'off' ? null : pick;
+}
+
 function setState(s) {
-  state = { habits: s.habits || [], garden: s.garden || { items: [], trees: {}, streams: [] }, achievements: s.achievements || {}, stats: s.stats || { trims: 0, careDays: [] } };
+  state = {
+    habits: s.habits || [], garden: s.garden || { items: [], trees: {}, streams: [] }, achievements: s.achievements || {},
+    stats: s.stats || { trims: 0, careDays: [] }, settings: s.settings || { season: 'auto', ntfy: {} },
+  };
+  setSeason(effectiveSeason());
   Garden.initSeen(state.achievements);
   renderTrees();
   Garden.updateGarden(state);
   if (view === 'achievements') renderAchievements();
+  if (view === 'insights') showInsights();
   updateBadges();
   announce();
   if (detailId && $('#detailDlg').open) openDetail(detailId);
@@ -118,7 +131,13 @@ function go(v) {
   $$('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === v));
   $$('.view').forEach((s) => { s.hidden = s.id !== 'view-' + v; });
   if (v === 'achievements') renderAchievements();
+  if (v === 'insights') showInsights();
   if (v === 'garden') Garden.onShow();
+}
+
+let insightFilter = LS.get('insightFilter', 'all');
+function showInsights() {
+  renderInsights($('#insights'), state, insightFilter, (f) => { insightFilter = f; LS.set('insightFilter', f); showInsights(); });
 }
 
 function updateBadges() {
@@ -215,6 +234,19 @@ function renderTrees() {
     c.el.querySelector('.slot-name').textContent = h.name;
     c.key = '';
   });
+  let vis = $('.slot-visitor', shelf);
+  if (!vis) {
+    vis = document.createElement('button');
+    vis.className = 'slot slot-visitor';
+    vis.innerHTML = '<span class="slot-art"></span><i class="slot-badge" hidden></i><span class="slot-name">Visitor</span><span class="slot-time"></span>';
+    vis.onclick = () => {
+      if (!Orders.openOrder(state)) {
+        const o = ordersOf(state.stats, Date.now());
+        toast({ title: 'No visitor yet', text: o.nextAt ? `The next one arrives in ${countdown(o.nextAt - Date.now())}.` : 'Come back a little later.', small: true });
+      }
+    };
+  }
+  shelf.appendChild(vis);
   let add = $('.slot-add', shelf);
   if (!add) { add = document.createElement('button'); add.className = 'slot slot-add'; add.innerHTML = '<span class="slot-art">＋</span><span class="slot-name">Plant</span><span class="slot-time">&nbsp;</span>'; add.onclick = () => openHabitForm(); }
   shelf.appendChild(add);
@@ -338,9 +370,38 @@ function updateSummary(now = Date.now()) {
   el.textContent = parts.join('  ·  ');
 }
 
+// ---------- visitors ----------
+let visitorsSeen = null;
+function updateVisitor(now) {
+  const el = $('.slot-visitor');
+  if (!el) return;
+  const o = ordersOf(state.stats, now);
+  const { visitor } = orderAt(o.serial);
+  const key = `${o.waiting}:${visitor.id}`;
+  if (el._key !== key) {
+    el.querySelector('.slot-art').innerHTML = renderItem(visitor.id);
+    el.classList.toggle('waiting', o.waiting > 0);
+    const b = el.querySelector('.slot-badge');
+    b.hidden = !o.waiting; b.textContent = o.waiting;
+    el.title = o.waiting ? `${visitor.name} would like a ${SHAPES[orderAt(o.serial).shape].name.toLowerCase()}` : 'No visitor waiting';
+    el._key = key;
+  }
+  el.querySelector('.slot-time').textContent = o.waiting ? 'has a wish' : o.nextAt ? `in ${countdown(o.nextAt - now).replace(/ \d+s$/, '')}` : '';
+  if (visitorsSeen !== null && o.waiting > visitorsSeen) {
+    toast({ art: renderItem(visitor.id), title: 'A visitor is here', text: visitor.name, sub: `would like a bush shaped like a ${SHAPES[orderAt(o.serial).shape].name.toLowerCase()}.`, action: ['Help', () => { go('trees'); Orders.openOrder(state); }] });
+  }
+  visitorsSeen = o.waiting;
+}
+
 // ---------- the clock ----------
+let lastSeasonCheck = 0;
 function tick() {
   const now = Date.now();
+  if (now - lastSeasonCheck > 60000) { // the calendar may have moved on to a new season
+    lastSeasonCheck = now;
+    if (state.settings && effectiveSeason() !== getSeason()) setState(state);
+  }
+  updateVisitor(now);
   state.habits.forEach((h) => updateCard(h, now));
   Garden.tick(now);
   updateSummary(now);
@@ -558,6 +619,8 @@ function openRelapse(id) {
   f.reset();
   f.at.value = toLocalInput(new Date());
   f.at.max = toLocalInput(new Date());
+  $('#triggerChips').innerHTML = TRIGGERS.map((t) => `<button type="button" class="chip" data-trigger="${t.id}" aria-pressed="false">${esc(t.label)}</button>`).join('');
+  $$('#triggerChips [data-trigger]').forEach((b) => b.onclick = () => { const on = b.classList.toggle('on'); b.setAttribute('aria-pressed', on); });
   $('#relapseDlg').showModal();
 }
 
@@ -565,7 +628,7 @@ $('#relapseForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   try {
-    const s = await api(`habits/${relapseId}/relapses`, { method: 'POST', body: { at: new Date(f.at.value).toISOString(), note: f.note.value } });
+    const s = await api(`habits/${relapseId}/relapses`, { method: 'POST', body: { at: new Date(f.at.value).toISOString(), note: f.note.value, tags: $$('#triggerChips .on').map((b) => b.dataset.trigger) } });
     $('#relapseDlg').close();
     if ($('#detailDlg').open) $('#detailDlg').close();
     // let the leaves fall first
@@ -625,7 +688,7 @@ function openDetail(id) {
           ${recent.map((s, i) => `<i class="${i === recent.length - 1 ? 'cur' : ''}" style="height:${Math.max(4, (s / max) * 100).toFixed(1)}%"></i>`).join('')}
         </div>
         <div class="section-title">Slips</div>
-        ${log.length ? `<ul class="log">${log.map((r) => `<li><div><div class="when">${dateFmt.format(new Date(r.at))}</div>${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}</div>
+        ${log.length ? `<ul class="log">${log.map((r) => `<li><div><div class="when">${dateFmt.format(new Date(r.at))}</div>${r.tags && r.tags.length ? `<div class="log-tags">${r.tags.map((t) => `<span>${esc((TRIGGERS.find((x) => x.id === t) || { label: t }).label)}</span>`).join('')}</div>` : ''}${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}</div>
           <button data-del-relapse="${r.id}" title="Remove this entry" aria-label="Remove">×</button></li>`).join('')}</ul>`
           : `<p class="muted">None yet. Tracking since ${dateFmt.format(new Date(h.startedAt))}.</p>`}
       </div>
@@ -728,6 +791,69 @@ Care.initCare($('#careDlg'), {
   celebrate: (host) => confetti(host, ['#a3b985', '#7f9b62', '#f3d983', '#e6b84a']),
 });
 
+Orders.initOrders($('#orderDlg'), {
+  save: async (score, stars) => setState(await api('orders', { method: 'POST', body: { score, stars } })),
+  celebrate: (host) => confetti(host, ['#a3b985', '#f3d983', '#e6b84a', '#ef9fb4']),
+});
+
+// ---------- settings ----------
+const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
+$('#settingsForm').quietFrom.innerHTML = hours;
+$('#settingsForm').quietTo.innerHTML = hours;
+function openSettings() {
+  const f = $('#settingsForm'), st = state.settings || {}, n = st.ntfy || {};
+  f.season.value = st.season || 'auto';
+  const now = seasonOf(new Date());
+  $('#seasonNow').textContent = `It is ${now} right now – ${({ winter: 'snow on the leaf pads', spring: 'fresh buds', summer: 'lush green', autumn: 'golden leaves' })[now]}.`;
+  f.enabled.checked = !!n.enabled;
+  f.url.value = n.url || 'https://ntfy.sh';
+  f.topic.value = n.topic || '';
+  f.token.value = '';
+  $('#tokenState').innerHTML = n.tokenSet ? 'A token is saved. Leave empty to keep it · <button type="button" class="link" id="clearToken">remove it</button>' : '';
+  if ($('#clearToken')) $('#clearToken').onclick = () => { f.dataset.clearToken = '1'; $('#tokenState').textContent = 'The token will be removed when you save.'; };
+  delete f.dataset.clearToken;
+  f.appUrl.value = n.appUrl || location.origin;
+  for (const k of ['care', 'stages', 'achievements', 'orders', 'discreet']) f[k].checked = n[k] !== false;
+  f.quietFrom.value = n.quietFrom ?? 22;
+  f.quietTo.value = n.quietTo ?? 8;
+  $('#ntfyError').textContent = state.settings.notifyError ? `Last problem: ${state.settings.notifyError}` : '';
+  $('#ntfyTestState').textContent = '';
+  f.querySelector('.ntfy-fields').classList.toggle('off', !f.enabled.checked);
+  $('#settingsDlg').showModal();
+}
+function settingsBody() {
+  const f = $('#settingsForm');
+  return {
+    season: f.season.value,
+    ntfy: {
+      enabled: f.enabled.checked, url: f.url.value, topic: f.topic.value, appUrl: f.appUrl.value,
+      ...(f.token.value ? { token: f.token.value } : {}), ...(f.dataset.clearToken ? { clearToken: true } : {}),
+      care: f.care.checked, stages: f.stages.checked, achievements: f.achievements.checked, orders: f.orders.checked, discreet: f.discreet.checked,
+      quietFrom: +f.quietFrom.value, quietTo: +f.quietTo.value,
+    },
+  };
+}
+$('#settingsBtn').onclick = openSettings;
+$('#settingsForm').enabled.onchange = (e) => $('#settingsForm .ntfy-fields').classList.toggle('off', !e.target.checked);
+$('#randTopic').onclick = () => {
+  const a = new Uint8Array(9); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; });
+  $('#settingsForm').topic.value = 'habitree-' + [...a].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 14);
+};
+$('#settingsForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try { setState(await api('settings', { method: 'PUT', body: settingsBody() })); $('#settingsDlg').close(); }
+  catch (err) { $('#ntfyError').textContent = err.message; }
+});
+$('#ntfyTest').onclick = async () => {
+  $('#ntfyTestState').textContent = 'Sending…';
+  try {
+    setState(await api('settings', { method: 'PUT', body: settingsBody() }));
+    await api('notify/test', { method: 'POST' });
+    $('#ntfyTestState').textContent = 'Sent – check your phone.';
+    $('#ntfyError').textContent = '';
+  } catch (err) { $('#ntfyTestState').textContent = ''; $('#ntfyError').textContent = err.message; }
+};
+
 Garden.initGarden($('#view-garden'), {
   onTree: (id) => openDetail(id),
   onPlant: () => openHabitForm(),
@@ -738,7 +864,7 @@ Garden.initGarden($('#view-garden'), {
 });
 
 (async function init() {
-  go(['garden', 'trees', 'achievements'].includes(view) ? view : 'garden');
+  go(['garden', 'trees', 'achievements', 'insights'].includes(view) ? view : 'garden');
   const s = await api('session');
   currency = s.currency || 'EUR';
   $$('.cur').forEach((el) => { el.textContent = currency; });

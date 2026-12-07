@@ -38,8 +38,10 @@
       <button class="tab" data-view="garden">Garden<i class="dot" hidden></i></button>
       <button class="tab" data-view="trees">Trees</button>
       <button class="tab" data-view="achievements">Achievements <span class="count" id="achCount"></span></button>
+      <button class="tab" data-view="insights">Insights</button>
     </nav>
     <div class="actions">
+      <button class="ghost icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8.1 4.6-.1-2.2 2-1.6-2-3.5-2.4.9-1.8-1.1L15.4 3h-4l-.4 2.6-1.8 1.1-2.4-.9-2 3.5 2 1.6-.1 2.2-2 1.6 2 3.5 2.4-.9 1.8 1.1.4 2.6h4l.4-2.6 1.8-1.1 2.4.9 2-3.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
       <button class="ghost" id="logoutBtn" hidden>Lock</button>
       <button class="primary" id="addBtn">+ Plant</button>
     </div>
@@ -50,6 +52,7 @@
   <section class="view" id="view-garden" hidden></section>
   <section class="view" id="view-trees" hidden><div id="trees" class="trees" aria-live="polite"></div></section>
   <section class="view" id="view-achievements" hidden><div id="ach"></div></section>
+  <section class="view" id="view-insights" hidden><div id="insights"></div></section>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -95,7 +98,11 @@
       <label><span>When</span>
         <input name="at" type="datetime-local" required>
       </label>
-      <label><span>What led to it? <small>· optional</small></span>
+      <fieldset class="trigger-pick">
+        <legend>What led to it? <small>· tap all that fit</small></legend>
+        <div id="triggerChips" class="chips"></div>
+      </fieldset>
+      <label><span>A short note <small>· optional</small></span>
         <textarea name="note" maxlength="280" rows="2" placeholder="Stress, boredom, a place, a person…"></textarea>
       </label>
       <div class="buttons">
@@ -136,6 +143,86 @@
         </div>
       </div>
     </div>
+  </dialog>
+
+  <!-- shaping order -->
+  <dialog id="orderDlg" class="wide">
+    <div class="sheet">
+      <div class="order-head">
+        <div class="order-avatar" id="orderAvatar"></div>
+        <div class="order-speech"><b id="orderWho"></b><span id="orderSay"></span></div>
+        <button class="close" id="orderClose" aria-label="Close">×</button>
+      </div>
+      <div class="care-grid">
+        <div class="care-stage order-stage" id="orderStage" data-tool="shears"></div>
+        <div class="care-side">
+          <div class="wish-card"><span class="wish-label">The wish</span><div id="orderWish"></div><b id="orderWishName"></b></div>
+          <div id="orderTools">
+            <div class="order-buttons">
+              <button id="orderGuide" class="on" title="Show the outline on the bush">Guide</button>
+              <button id="orderUndo" title="Undo the last cut (Ctrl+Z)">↶ Undo</button>
+              <button id="orderDone" class="primary">Done – show them</button>
+            </div>
+            <p class="care-tip" id="orderCount"></p>
+          </div>
+          <div id="orderResult" class="order-result" hidden>
+            <div class="ostars" id="orderStars"></div>
+            <b id="orderScore"></b>
+            <p class="verdict" id="orderVerdict"></p>
+            <p class="muted" id="orderDetail"></p>
+            <button class="primary" data-close>Thank you!</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- settings -->
+  <dialog id="settingsDlg">
+    <form id="settingsForm" class="sheet">
+      <h2>Settings</h2>
+      <label><span>Seasons</span>
+        <select name="season">
+          <option value="auto">Follow the calendar</option>
+          <option value="spring">Always spring</option>
+          <option value="summer">Always summer</option>
+          <option value="autumn">Always autumn</option>
+          <option value="winter">Always winter</option>
+          <option value="off">Off</option>
+        </select>
+        <small id="seasonNow"></small>
+      </label>
+      <fieldset class="set-group">
+        <legend>Reminders on your phone (ntfy)</legend>
+        <label class="check"><input type="checkbox" name="enabled"> <span>Send notifications</span></label>
+        <div class="ntfy-fields">
+          <div class="row">
+            <label><span>ntfy server</span><input name="url" placeholder="https://ntfy.sh" autocomplete="off"></label>
+            <label><span>Topic</span><span class="with-btn"><input name="topic" placeholder="my-garden-…" autocomplete="off"><button type="button" id="randTopic" title="Make up a hard-to-guess topic">Random</button></span></label>
+          </div>
+          <label><span>Access token or user:password <small>· only for protected servers</small></span><input name="token" type="password" autocomplete="new-password"><small id="tokenState"></small></label>
+          <label><span>Open this address when I tap a notification</span><input name="appUrl" placeholder="http://192.168.1.10:6620" autocomplete="off"></label>
+          <div class="checks">
+            <label class="check"><input type="checkbox" name="care"> <span>A tree needs care</span></label>
+            <label class="check"><input type="checkbox" name="stages"> <span>A tree reaches a new stage <small>(from stage 9 · one day)</small></span></label>
+            <label class="check"><input type="checkbox" name="achievements"> <span>Achievements</span></label>
+            <label class="check"><input type="checkbox" name="orders"> <span>A visitor is waiting</span></label>
+            <label class="check"><input type="checkbox" name="discreet"> <span>Discreet: never show habit names</span></label>
+          </div>
+          <div class="row">
+            <label><span>Quiet from</span><select name="quietFrom"></select></label>
+            <label><span>until</span><select name="quietTo"></select></label>
+          </div>
+          <p class="muted small">Install the ntfy app on your phone and subscribe to the same server and topic. Anyone who knows the topic can read it – pick a long one, or host ntfy yourself.</p>
+          <p class="error" id="ntfyError"></p>
+          <div class="buttons" style="justify-content:flex-start"><button type="button" id="ntfyTest">Send a test</button><span class="muted small" id="ntfyTestState"></span></div>
+        </div>
+      </fieldset>
+      <div class="buttons">
+        <button type="button" class="ghost" data-close>Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- login -->

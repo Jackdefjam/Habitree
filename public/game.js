@@ -82,6 +82,56 @@ export const SCENES = {
 // ---------- care: wild growth comes back over time ----------
 export const WILD_EVERY = 5 * HOUR, WILD_MAX = 9;
 
+// ---------- seasons (northern hemisphere, by month) ----------
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+export function seasonOf(date = new Date()) {
+  const m = date.getMonth(); // 0 = January
+  return m <= 1 || m === 11 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn';
+}
+
+// ---------- topiary orders (a visitor brings a bush and wants a shape) ----------
+export const ORDER_EVERY = 8 * HOUR, ORDER_MAX = 3;
+export const SHAPES = {
+  ball:     { name: 'Round ball' },
+  heart:    { name: 'Heart' },
+  cloud:    { name: 'Cloud' },
+  star:     { name: 'Star' },
+  mushroom: { name: 'Mushroom' },
+  pine:     { name: 'Little pine' },
+  diamond:  { name: 'Diamond' },
+  moon:     { name: 'Crescent moon' },
+};
+export const VISITORS = [
+  { id: 'frog', name: 'Kero the frog', bush: ['#6f8f4e', '#8fae68', '#b4cb8b'] },
+  { id: 'luckycat', name: 'Maneki the cat', bush: ['#4f7a5a', '#6f9a78', '#9cc0a0'] },
+  { id: 'deer', name: 'Shika the deer', bush: ['#7a8f3e', '#9cb056', '#c3d17f'] },
+  { id: 'crane', name: 'Tsuru the crane', bush: ['#3f6a57', '#5b8a73', '#8db5a0'] },
+];
+// Orders arrive every ORDER_EVERY (the first one right away); at most ORDER_MAX wait at once.
+// queue = { since, done }: orders appear at since + k * ORDER_EVERY, `done` of them were taken.
+export function ordersOf(stats = {}, now = Date.now()) {
+  const q = stats.orderQueue || { since: new Date(now).toISOString(), done: 0 };
+  const since = ts(q.since), done = q.done || 0;
+  const appeared = Math.floor((now - since) / ORDER_EVERY) + 1;
+  const waiting = Math.max(0, Math.min(ORDER_MAX, appeared - done));
+  return { waiting, serial: stats.orderCount ?? (stats.orders || []).length, nextAt: waiting >= ORDER_MAX ? null : since + Math.max(0, appeared) * ORDER_EVERY };
+}
+// server side: take one waiting order, returns the new queue (or null if none is waiting)
+export function takeOrder(q, now) {
+  const since = ts(q.since);
+  let done = q.done || 0;
+  const appeared = Math.floor((now - since) / ORDER_EVERY) + 1;
+  if (Math.min(ORDER_MAX, appeared - done) <= 0) return null;
+  if (appeared - done > ORDER_MAX) done = appeared - ORDER_MAX; // a long break does not pile up orders
+  done += 1;
+  return appeared - done <= 0 ? { since: new Date(now + ORDER_EVERY).toISOString(), done: 0 } : { since: q.since, done };
+}
+export function orderAt(serial) {
+  const keys = Object.keys(SHAPES);
+  // a fixed but varied sequence of shapes and visitors
+  return { shape: keys[(serial * 5 + 2) % keys.length], visitor: VISITORS[(serial * 3 + 1) % VISITORS.length] };
+}
+
 // indices of wild growth (shoots, weeds, dead leaves) currently on a tree
 export function wildOf(h, now) {
   const cs = currentStart(h);
@@ -125,6 +175,8 @@ export const ITEMS = {
   bench:     { name: 'Garden bench', w: 8 },
   cairn:     { name: 'Stone cairn', w: 3.4 },
   stream:    { name: 'Stream', w: 0, tool: true }, // drawn, not placed
+  karikomi:  { name: 'Karikomi shrubs', w: 10 },
+  stand:     { name: 'Display stand', w: 6 },
 };
 
 // ---------- streak helpers ----------
@@ -170,6 +222,8 @@ export function context(state, now) {
     items: ((state.garden && state.garden.items) || []).length,
     unlocked: state.achievements || {},
     trims: (state.stats && state.stats.trims) || 0,
+    orders: ((state.stats && state.stats.orders) || []).filter((o) => o.stars >= 1).length,
+    perfectOrders: ((state.stats && state.stats.orders) || []).filter((o) => o.stars >= 3).length,
     careDays: ((state.stats && state.stats.careDays) || []).length,
     tidyAll: hs.length >= 2 && hs.every((x) => stageInfo(x.cur.dur).index >= 12 && wildOf(x.h, now).length === 0),
   };
@@ -266,6 +320,10 @@ export const ACHIEVEMENTS = [
     check: (c) => ({ value: c.tidyAll ? 1 : 0, target: 1 }) },
   { id: 'care7', cat: 'Care', name: 'Caretaker', desc: 'Care for your trees on seven different days', reward: { scene: 'sakura' }, unit: 'count',
     check: (c) => ({ value: c.careDays, target: 7 }) },
+  { id: 'order1', cat: 'Care', name: 'First commission', desc: 'Shape a visitor’s bush to their liking', reward: { item: 'karikomi' }, unit: 'count',
+    check: (c) => ({ value: c.orders, target: 1 }) },
+  { id: 'order10', cat: 'Care', name: 'Master topiarist', desc: 'Earn three stars on ten shaping orders', reward: { item: 'stand' }, unit: 'count',
+    check: (c) => ({ value: c.perfectOrders, target: 10 }) },
   { id: 'snip100', cat: 'Care', name: 'Master of the shears', desc: 'Remove 100 wild shoots, weeds or dead leaves', reward: { scene: 'sea' }, unit: 'count',
     check: (c) => ({ value: c.trims, target: 100 }) },
 

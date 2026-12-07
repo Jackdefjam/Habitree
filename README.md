@@ -15,9 +15,10 @@ blossoms → deadwood → a paper crane → golden leaves. The pot is upgraded f
 **Garden** – a cut-paper diorama with all your trees. Tap *Arrange garden* to drag trees
 and decorations around (further back = smaller), flip them, or put them away.
 
-**35 achievements** in seven groups (streaks, garden, care, resilience, time, money kept, mastery).
+**37 achievements** in seven groups (streaks, garden, care, resilience, time, money kept, mastery).
 Each one unlocks something: 26 garden decorations (stone lantern, red bridge, pagoda, torii,
-koi pond, tea house, moon gate, lucky cat, paper crane …), streams, five horizons or one of
+koi pond, tea house, moon gate, lucky cat, paper crane, karikomi shrubs, display stand …),
+streams, five horizons or one of
 three extra leaf colours.
 Achievements are permanent – a slip never takes them away.
 
@@ -34,6 +35,24 @@ shears or the tweezers and snip or pluck until the tree is perfectly groomed aga
 fireflies, autumn leaves, falling sakura petals, the coast with waves and a sailboat) and
 streams you draw right into the raked sand. All unlocked through care achievements.
 
+**Seasons** – the garden follows the calendar: fresh buds and butterflies in spring, golden
+and red leaves (pines stay green) and falling foliage in autumn, snow on the leaf pads, pots and
+hedges plus gentle snowfall in winter. Can be fixed to one season or switched off.
+
+**Shaping orders** – a little homage to *Bonsai Barber*: every eight hours a visitor (Kero the
+frog, Maneki the cat, Shika the deer, Tsuru the crane) arrives at your workbench with an
+overgrown bush and a wish – a heart, a star, a cloud, a crescent moon … Swipe away everything
+that sticks out (with undo), press *Done* and get up to three stars.
+
+**Insights** – patterns in your slips: pick what led to a slip (stress, boredom, tired,
+social, low mood, reward, craving, routine, work) or just write a note – notes in German or
+English are understood. You see your most common triggers, weekdays and times of day, whether
+your streaks are getting longer, and a tip for your biggest trigger.
+
+**Phone reminders** – via [ntfy](https://ntfy.sh): when a tree needs care, reaches a new
+stage, an achievement unlocks or a visitor arrives. Quiet hours, and a discreet mode that
+never shows habit names (on by default).
+
 **Stronger trees** – branches thicken with age and fork into side branches with their own
 leaf pads (ramification), like a real bonsai being developed over the years.
 
@@ -47,6 +66,10 @@ No dependencies, no database, no external requests: Node + one JSON file.
 ![Trees with live timers and stages](docs/trees.jpg)
 
 ![Care mode](docs/care.jpg)
+
+![A shaping order](docs/order.jpg)
+
+![Insights](docs/insights.jpg)
 
 <details>
 <summary>All 33 growth stages · achievements</summary>
@@ -82,6 +105,38 @@ then use its `data` folder for Habitree (copy `garden.json` into the new project
 Your habits are kept; achievements for your past streaks are unlocked automatically on first start.
 
 **Your data** is `./data/garden.json` inside the project folder. Include it in your NAS backups.
+
+## Phone reminders (ntfy)
+
+1. Install the **ntfy** app (Android / iPhone).
+2. In Habitree: **⚙ Settings → Reminders on your phone**, tick *Send notifications*, press
+   *Random* for a hard-to-guess topic, check the address that should open when you tap a
+   notification, then *Send a test*.
+3. In the ntfy app: subscribe to the same server and topic.
+
+With `https://ntfy.sh` it works everywhere without setup – anyone who knows the topic could
+read the messages, which is why *Discreet* (no habit names) is on by default.
+To keep everything at home, run ntfy on the NAS as well:
+
+```yaml
+services:
+  ntfy:
+    image: binwiederhier/ntfy
+    container_name: ntfy
+    command: serve
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Berlin
+      - NTFY_BASE_URL=http://<nas-ip>:6630
+      - NTFY_UPSTREAM_BASE_URL=https://ntfy.sh   # instant delivery on iPhones
+    ports:
+      - "6630:80"
+    volumes:
+      - ./cache:/var/cache/ntfy
+```
+
+Then use `http://<nas-ip>:6630` as server in Habitree and in the app. Away from home your
+phone only reaches it through a VPN such as Tailscale.
 
 ## Homepage dashboard
 
@@ -128,6 +183,7 @@ node server.js            # http://localhost:6620   (Node 20+)
 | `CURRENCY`     | `EUR`     | Currency for "money kept"                 |
 | `DATA_DIR`     | `/data`   | Where `garden.json` is stored             |
 | `WIDGET_KEY`   | *(empty)* | Key for `/api/widget` when a password is set |
+| `NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN`, `APP_URL` | *(empty)* | Optional defaults for the notification settings (normally set in the app) |
 
 If you want to reach it from outside your home network, put it behind a VPN
 (Tailscale, WireGuard) or a reverse proxy with HTTPS, and set a password.
