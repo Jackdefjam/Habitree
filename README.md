@@ -21,6 +21,10 @@ koi pond, tea house, moon gate, lucky cat, paper crane …), streams, five horiz
 three extra leaf colours.
 Achievements are permanent – a slip never takes them away.
 
+**Workbench** – all trees stand on a wooden shelf; tap one and it hops onto the workbench,
+where care, story and “I slipped” are one tap away. Swipe or use ← → to switch trees, and tap
+the tree to hear what it has to say (how long until its next stage, your reason, money kept …).
+
 **Care mode** – inspired by *Bonsai Barber*: every few hours a little wild growth appears –
 stray shoots, suckers at the base, dead leaves, weeds in the pot. Open *Care*, pick the
 shears or the tweezers and snip or pluck until the tree is perfectly groomed again

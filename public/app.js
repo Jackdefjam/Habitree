@@ -127,7 +127,16 @@ function updateBadges() {
   $('.tab[data-view=garden] .dot').hidden = Garden.newItemsCount(state.achievements) === 0;
 }
 
-// ---------- trees view ----------
+// ---------- trees view: a playful workbench ----------
+// All trees stand on a wooden shelf; tap one and it hops onto the workbench in the middle,
+// where every action is one tap away. Tap the tree itself and it talks to you.
+let selId = LS.get('selTree', null);
+const bench = { key: '', busy: false, sayTimer: null, lastSay: -1 };
+
+function selected() {
+  return state.habits.find((h) => h.id === selId) || state.habits[0] || null;
+}
+
 function renderTrees() {
   const wrap = $('#trees');
   if (!state.habits.length) {
@@ -141,58 +150,181 @@ function renderTrees() {
     updateSummary();
     return;
   }
-  $('.empty', wrap)?.remove();
+  if (!$('.workbench', wrap)) {
+    cards.clear();
+    wrap.innerHTML = `<div class="workbench">
+      <div class="shelf-wrap"><div class="shelf" role="tablist" aria-label="Your trees"></div><div class="plank"></div></div>
+      <div class="bench-stage">
+        <button class="nav prev" aria-label="Previous tree">‹</button>
+        <article class="bench-card">
+          <div class="bench-tree" title="Tap me">
+            <div class="bench-art"></div>
+            <div class="bubble" hidden><span></span><button class="pill" hidden></button></div>
+          </div>
+          <div class="bench-info">
+            <h2 class="b-name"></h2>
+            <div class="timer b-timer"></div>
+            <div class="stage"><b class="lvl"></b><span class="sname"></span></div>
+            <div class="bar"><i></i></div>
+            <div class="next"></div>
+            <div class="bench-actions">
+              <button class="act act-care"><span class="ico">✂</span><span>Care</span><i class="act-badge" hidden></i></button>
+              <button class="act act-story"><span class="ico">❦</span><span>Story</span></button>
+              <button class="act act-slip"><span class="ico">↺</span><span>I slipped</span></button>
+            </div>
+          </div>
+        </article>
+        <button class="nav next" aria-label="Next tree">›</button>
+      </div>
+      <p class="bench-hint">Tap a tree on the shelf · swipe or use ← → to switch · tap the tree to chat</p>
+    </div>`;
+    const card = $('.bench-card', wrap);
+    $('.prev', wrap).onclick = () => step(-1);
+    $('.next', wrap).onclick = () => step(1);
+    $('.act-care', wrap).onclick = () => openCareFor(selected().id);
+    $('.act-story', wrap).onclick = () => openDetail(selected().id);
+    $('.act-slip', wrap).onclick = () => openRelapse(selected().id);
+    $('.bubble .pill', wrap).onclick = (e) => { e.stopPropagation(); openCareFor(selected().id); };
+    // tap = talk, horizontal swipe = next/previous tree
+    const tree = $('.bench-tree', wrap);
+    let sx = null, sy = null;
+    tree.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
+    tree.addEventListener('pointerup', (e) => {
+      if (sx === null) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+      else if (Math.hypot(dx, dy) < 10 && !e.target.closest('.bubble')) poke();
+    });
+    card.addEventListener('animationend', (e) => { if (e.target === card) card.classList.remove('slide-l', 'slide-r', 'levelup'); });
+  }
+  const shelf = $('.shelf', wrap);
   const ids = new Set(state.habits.map((h) => h.id));
   for (const [id, c] of cards) if (!ids.has(id)) { c.el.remove(); cards.delete(id); }
   state.habits.forEach((h) => {
     let c = cards.get(h.id);
     if (!c) {
-      const el = document.createElement('article');
-      el.className = 'card new';
-      el.innerHTML = `<button class="scene" aria-label="Open"></button>
-        <div class="meta">
-          <h3></h3>
-          <div class="timer"></div>
-          <div class="stage"><b class="lvl"></b><span class="sname"></span></div>
-          <div class="bar"><i></i></div>
-          <div class="next"></div>
-          <div class="card-actions"><button class="care-btn" title="Care for this tree"></button><button class="slip">I slipped</button></div>
-        </div>`;
-      el.querySelector('.scene').onclick = () => openDetail(h.id);
-      el.querySelector('.slip').onclick = () => openRelapse(h.id);
-      el.querySelector('.care-btn').onclick = () => openCareFor(h.id);
-      el.addEventListener('animationend', (e) => { if (e.target === el) el.classList.remove('new'); });
-      c = { el, stage: -1, pal: '' };
+      const el = document.createElement('button');
+      el.className = 'slot';
+      el.setAttribute('role', 'tab');
+      el.innerHTML = '<span class="slot-art"></span><i class="slot-badge" hidden></i><span class="slot-name"></span><span class="slot-time"></span>';
+      el.onclick = () => select(h.id);
+      c = { el, key: '' };
       cards.set(h.id, c);
     }
-    wrap.appendChild(c.el);
-    c.el.querySelector('h3').textContent = h.name;
-    c.el.querySelector('.scene').setAttribute('aria-label', `Open ${h.name}`);
+    shelf.appendChild(c.el);
+    c.el.querySelector('.slot-name').textContent = h.name;
     c.key = '';
   });
+  let add = $('.slot-add', shelf);
+  if (!add) { add = document.createElement('button'); add.className = 'slot slot-add'; add.innerHTML = '<span class="slot-art">＋</span><span class="slot-name">Plant</span><span class="slot-time">&nbsp;</span>'; add.onclick = () => openHabitForm(); }
+  shelf.appendChild(add);
+  bench.key = '';
+  markSelected();
   tick();
 }
 
+function markSelected() {
+  const h = selected();
+  if (!h) return;
+  for (const [id, c] of cards) { c.el.classList.toggle('on', id === h.id); c.el.setAttribute('aria-selected', id === h.id); }
+  const slot = cards.get(h.id)?.el, shelf = $('.shelf');
+  if (slot && shelf) shelf.scrollTo({ left: slot.offsetLeft - shelf.clientWidth / 2 + slot.offsetWidth / 2, behavior: 'smooth' });
+  $('.b-name').textContent = h.name;
+}
+
+function select(id, dir = 0) {
+  if (id === selId && selected()?.id === id) { poke(); return; }
+  selId = id;
+  LS.set('selTree', id);
+  bench.key = '';
+  hideBubble();
+  const card = $('.bench-card');
+  if (card) { card.classList.remove('slide-l', 'slide-r'); void card.offsetWidth; card.classList.add(dir < 0 ? 'slide-r' : 'slide-l'); }
+  const slot = cards.get(id)?.el;
+  if (slot) { slot.classList.remove('hop'); void slot.offsetWidth; slot.classList.add('hop'); }
+  markSelected();
+  tick();
+}
+
+function step(d) {
+  const list = state.habits, i = list.findIndex((h) => h.id === selected()?.id);
+  if (list.length < 2) { poke(); return; }
+  select(list[(i + d + list.length) % list.length].id, d);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (view !== 'trees' || document.querySelector('dialog[open]') || e.target.closest('input,textarea')) return;
+  if (e.key === 'ArrowRight') step(1);
+  if (e.key === 'ArrowLeft') step(-1);
+});
+
 function updateCard(h, now) {
   const c = cards.get(h.id);
-  if (!c || c.busy) return;
+  if (!c) return;
   const ms = now - currentStart(h);
   const info = stageInfo(ms);
   const wild = wildOf(h, now);
-  const key = `${info.index}:${h.palette}:${wild.join(',')}`;
-  if (c.key !== key) {
-    c.el.querySelector('.scene').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name, wild });
+  const key = `${info.index}:${h.palette}:${wild.length}`;
+  if (c.key !== key && !c.busy) {
+    c.el.querySelector('.slot-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false, zoom: true, wild });
+    const b = c.el.querySelector('.slot-badge');
+    b.hidden = wild.length < 3; b.textContent = `✂${wild.length}`;
     c.key = key;
-    const btn = c.el.querySelector('.care-btn');
-    btn.textContent = wild.length ? `✂ Care · ${wild.length}` : '✂ Groomed';
-    btn.classList.toggle('needs', wild.length >= 3);
   }
-  c.el.querySelector('.timer').innerHTML = timerHTML(ms);
-  c.el.querySelector('.lvl').textContent = `Stage ${info.index}`;
-  c.el.querySelector('.sname').textContent = info.name;
-  c.el.querySelector('.bar > i').style.width = (info.progress * 100).toFixed(2) + '%';
-  c.el.querySelector('.next').textContent = info.next ? `${info.next.name} in ${countdown(info.remaining)}` : 'Fully grown – eternal';
+  c.el.querySelector('.slot-time').textContent = countdown(ms).replace(/ \d+s$/, '');
+  if (h.id !== selected()?.id) return;
+
+  // the workbench
+  const fullKey = `${h.id}:${info.index}:${h.palette}:${wild.join(',')}`;
+  if (bench.key !== fullKey && !bench.busy) {
+    $('.bench-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name, wild });
+    bench.key = fullKey;
+    const badge = $('.act-care .act-badge');
+    badge.hidden = !wild.length; badge.textContent = wild.length;
+    $('.act-care').classList.toggle('needs', wild.length >= 3);
+  }
+  $('.b-timer').innerHTML = timerHTML(ms);
+  $('.bench-card .lvl').textContent = `Stage ${info.index}`;
+  $('.bench-card .sname').textContent = info.name;
+  $('.bench-card .bar > i').style.width = (info.progress * 100).toFixed(2) + '%';
+  $('.bench-card .next').textContent = info.next ? `${info.next.name} in ${countdown(info.remaining)}` : 'Fully grown – eternal';
 }
+
+// the tree talks: a few warm, situational lines
+function treeLines(h, now) {
+  const ms = now - currentStart(h), info = stageInfo(ms), wild = wildOf(h, now);
+  const best = Math.max(...streaksOf(h, now).map((s) => s.dur));
+  const lines = [];
+  if (wild.length >= 3) lines.push({ t: `My shoots are tickling me… ${wild.length} spots need a trim.`, care: true });
+  else if (wild.length) lines.push({ t: `Just ${wild.length} little thing${wild.length === 1 ? '' : 's'} to tidy. Got your shears?`, care: true });
+  if (info.next) lines.push({ t: `${countdown(info.remaining)} until I reach “${info.next.name}”. Stay with me!` });
+  if (ms >= best - 1000 && h.relapses.length) lines.push({ t: 'This is our best streak ever. I can feel it in my roots.' });
+  if (ms < HOUR) lines.push({ t: 'Every great bonsai starts as a tiny seed. We just started – that counts.' });
+  else if (ms < DAY) lines.push({ t: `${human(ms)} already. The first day is the hardest – you are doing it.` });
+  else lines.push({ t: `${human(ms)} without “${h.name.toLowerCase()}”. I grew ${info.index} stages for you.` });
+  if (h.reason) lines.push({ t: `Remember why: “${h.reason}”` });
+  if (h.costPerDay) lines.push({ t: `You kept ${money(h.costPerDay * ms / DAY)} this streak. Treat yourself to something kind.` });
+  lines.push({ t: ['Breathe in. Breathe out. Roots grow slowly, and so do habits.', 'A gardener’s secret: show up a little every day.', 'Wind bends a tree, it does not break it.'][Math.floor(now / 60000) % 3] });
+  return lines;
+}
+
+function poke() {
+  const h = selected(); if (!h) return;
+  const tree = $('.bench-tree .bench-art');
+  tree.classList.remove('wobble'); void tree.offsetWidth; tree.classList.add('wobble');
+  const lines = treeLines(h, Date.now());
+  bench.lastSay = (bench.lastSay + 1) % lines.length;
+  const line = lines[bench.lastSay];
+  const bub = $('.bubble');
+  bub.querySelector('span').textContent = line.t;
+  const btn = bub.querySelector('.pill');
+  btn.hidden = !line.care; btn.textContent = '✂ Trim now';
+  bub.hidden = false;
+  bub.classList.remove('pop'); void bub.offsetWidth; bub.classList.add('pop');
+  clearTimeout(bench.sayTimer);
+  bench.sayTimer = setTimeout(hideBubble, 6500);
+}
+function hideBubble() { const b = $('.bubble'); if (b) b.hidden = true; }
 
 function updateSummary(now = Date.now()) {
   const el = $('#summary');
@@ -243,9 +375,11 @@ function celebrate(h, idx) {
     small: true,
   });
   const c = cards.get(h.id);
-  if (c) {
-    c.el.classList.remove('levelup'); void c.el.offsetWidth; c.el.classList.add('levelup');
-    confetti(c.el.querySelector('.scene'), [pal.light, pal.mid, pal.accent, '#e6b84a']);
+  if (c) { c.el.classList.remove('hop'); void c.el.offsetWidth; c.el.classList.add('hop'); }
+  if (h.id === selected()?.id && $('.bench-card')) {
+    const card = $('.bench-card');
+    card.classList.remove('levelup'); void card.offsetWidth; card.classList.add('levelup');
+    confetti($('.bench-tree'), [pal.light, pal.mid, pal.accent, '#e6b84a']);
   }
 }
 
@@ -436,13 +570,16 @@ $('#relapseForm').addEventListener('submit', async (e) => {
     if ($('#detailDlg').open) $('#detailDlg').close();
     // let the leaves fall first
     const c = cards.get(relapseId);
-    const svgs = [c?.el.querySelector('.scene svg'), Garden.treeSvg(relapseId)].filter(Boolean);
+    const onBench = relapseId === selected()?.id;
+    const svgs = [c?.el.querySelector('svg'), onBench ? $('.bench-art svg') : null, Garden.treeSvg(relapseId)].filter(Boolean);
     if (svgs.length) {
       if (c) c.busy = true;
+      if (onBench) bench.busy = true;
       Garden.setBusy(relapseId, true);
       svgs.forEach((svg) => svg.classList.add('falling'));
       await new Promise((r) => setTimeout(r, 1600));
       if (c) c.busy = false;
+      bench.busy = false;
       Garden.setBusy(relapseId, false);
     }
     setState(s);
