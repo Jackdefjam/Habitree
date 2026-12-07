@@ -1,7 +1,9 @@
 import {
   STAGES, MAX_STAGE, stageInfo, PALETTES, ITEMS, ACHIEVEMENTS, CATS, context, progress,
-  newlyUnlocked, unlockedPalettes, achievementFor, streaksOf, currentStart, DAY, HOUR, MIN,
+  newlyUnlocked, unlockedPalettes, achievementFor, streaksOf, currentStart, DAY, HOUR, MIN, SCENES, wildOf, WILD_MAX,
 } from './game.js';
+import { sceneThumb } from './scenes.js';
+import * as Care from './care.js';
 import { renderBonsai } from './bonsai.js';
 import { renderItem, paletteArt } from './items.js';
 import * as Garden from './garden.js';
@@ -99,7 +101,7 @@ async function refresh() {
 }
 
 function setState(s) {
-  state = { habits: s.habits || [], garden: s.garden || { items: [], trees: {} }, achievements: s.achievements || {} };
+  state = { habits: s.habits || [], garden: s.garden || { items: [], trees: {}, streams: [] }, achievements: s.achievements || {}, stats: s.stats || { trims: 0, careDays: [] } };
   Garden.initSeen(state.achievements);
   renderTrees();
   Garden.updateGarden(state);
@@ -154,10 +156,11 @@ function renderTrees() {
           <div class="stage"><b class="lvl"></b><span class="sname"></span></div>
           <div class="bar"><i></i></div>
           <div class="next"></div>
-          <button class="slip">I slipped</button>
+          <div class="card-actions"><button class="care-btn" title="Care for this tree"></button><button class="slip">I slipped</button></div>
         </div>`;
       el.querySelector('.scene').onclick = () => openDetail(h.id);
       el.querySelector('.slip').onclick = () => openRelapse(h.id);
+      el.querySelector('.care-btn').onclick = () => openCareFor(h.id);
       el.addEventListener('animationend', (e) => { if (e.target === el) el.classList.remove('new'); });
       c = { el, stage: -1, pal: '' };
       cards.set(h.id, c);
@@ -165,7 +168,7 @@ function renderTrees() {
     wrap.appendChild(c.el);
     c.el.querySelector('h3').textContent = h.name;
     c.el.querySelector('.scene').setAttribute('aria-label', `Open ${h.name}`);
-    c.stage = -1;
+    c.key = '';
   });
   tick();
 }
@@ -175,9 +178,14 @@ function updateCard(h, now) {
   if (!c || c.busy) return;
   const ms = now - currentStart(h);
   const info = stageInfo(ms);
-  if (c.stage !== info.index || c.pal !== h.palette) {
-    c.el.querySelector('.scene').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name });
-    c.stage = info.index; c.pal = h.palette;
+  const wild = wildOf(h, now);
+  const key = `${info.index}:${h.palette}:${wild.join(',')}`;
+  if (c.key !== key) {
+    c.el.querySelector('.scene').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name, wild });
+    c.key = key;
+    const btn = c.el.querySelector('.care-btn');
+    btn.textContent = wild.length ? `✂ Care · ${wild.length}` : '✂ Groomed';
+    btn.classList.toggle('needs', wild.length >= 3);
   }
   c.el.querySelector('.timer').innerHTML = timerHTML(ms);
   c.el.querySelector('.lvl').textContent = `Stage ${info.index}`;
@@ -258,10 +266,18 @@ function confetti(host, colors) {
 }
 
 function rewardArt(a) {
-  return a.reward.item ? renderItem(a.reward.item) : paletteArt(a.reward.palette);
+  if (a.reward.scene) return sceneThumb(a.reward.scene);
+  return a.reward.item ? Garden.itemArt(a.reward.item) : paletteArt(a.reward.palette);
 }
 function rewardText(a) {
+  if (a.reward.scene) return `New horizon: ${SCENES[a.reward.scene].name}`;
   return a.reward.item ? `New for your garden: ${ITEMS[a.reward.item].name}` : `New leaf colour: ${PALETTES[a.reward.palette].name}`;
+}
+
+// ---------- care ----------
+function openCareFor(id) {
+  const h = state.habits.find((x) => x.id === id);
+  if (h) Care.openCare(h);
 }
 
 function announce() {
@@ -290,7 +306,7 @@ function announce() {
     list.forEach((a) => toast({
       art: rewardArt(a), medal: a.cat,
       title: 'Achievement unlocked', text: a.name, sub: rewardText(a),
-      action: a.reward.item ? ['Place it', () => { go('garden'); Garden.setEditing(true); }] : null,
+      action: a.reward.item || a.reward.scene ? [a.reward.scene ? 'Try it' : 'Place it', () => { go('garden'); Garden.setEditing(true); }] : null,
     }));
   }
   achSeen = [...achSeen, ...fresh];
@@ -481,11 +497,12 @@ function openDetail(id) {
     <div class="path" id="dPath"></div>
     <div class="buttons" style="justify-content:space-between">
       <div><button class="link" id="dDelete">Remove tree</button></div>
-      <div style="display:flex;gap:8px"><button id="dEdit">Edit</button><button class="danger" id="dRelapse">I slipped</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="dEdit">Edit</button><button id="dCare">✂ Care</button><button class="danger" id="dRelapse">I slipped</button></div>
     </div>`;
 
   $('#dEdit').onclick = () => openHabitForm(id);
   $('#dRelapse').onclick = () => openRelapse(id);
+  $('#dCare').onclick = () => { $('#detailDlg').close(); openCareFor(id); };
   $('#dDelete').onclick = async () => {
     if (!confirm(`Remove “${h.name}” and its whole history? Achievements you earned stay.`)) return;
     const s = await api('habits/' + id, { method: 'DELETE' });
@@ -514,7 +531,8 @@ function updateDetailLive(now) {
   const info = stageInfo(cur);
   const key = h.palette + info.index;
   const d = $('#detail');
-  if (d.dataset.key !== key) { $('#detailTree').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name }); d.dataset.key = key; }
+  const wild = wildOf(h, now);
+  if (d.dataset.key !== key + wild.join(',')) { $('#detailTree').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name, wild }); d.dataset.key = key + wild.join(','); }
   $('#dStage').textContent = `Stage ${info.index} of ${MAX_STAGE} · ${info.name}`;
   $('#dNext').textContent = info.next ? `${info.next.name} in ${countdown(info.remaining)}` : 'Fully grown';
   $('#dCur').innerHTML = timerHTML(cur);
@@ -567,6 +585,11 @@ $('#logoutBtn').onclick = async () => {
 
 // another device may have logged something
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh().catch(() => {}); });
+
+Care.initCare($('#careDlg'), {
+  save: async (id, cut) => setState(await api(`habits/${id}/care`, { method: 'POST', body: { cut } })),
+  celebrate: (host) => confetti(host, ['#a3b985', '#7f9b62', '#f3d983', '#e6b84a']),
+});
 
 Garden.initGarden($('#view-garden'), {
   onTree: (id) => openDetail(id),

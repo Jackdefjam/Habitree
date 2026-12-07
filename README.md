@@ -15,10 +15,23 @@ blossoms → deadwood → a paper crane → golden leaves. The pot is upgraded f
 **Garden** – a cut-paper diorama with all your trees. Tap *Arrange garden* to drag trees
 and decorations around (further back = smaller), flip them, or put them away.
 
-**29 achievements** in six groups (streaks, garden, resilience, time, money kept, mastery).
+**35 achievements** in seven groups (streaks, garden, care, resilience, time, money kept, mastery).
 Each one unlocks something: 26 garden decorations (stone lantern, red bridge, pagoda, torii,
-koi pond, tea house, moon gate, lucky cat, paper crane …) or one of three extra leaf colours.
+koi pond, tea house, moon gate, lucky cat, paper crane …), streams, five horizons or one of
+three extra leaf colours.
 Achievements are permanent – a slip never takes them away.
+
+**Care mode** – inspired by *Bonsai Barber*: every few hours a little wild growth appears –
+stray shoots, suckers at the base, dead leaves, weeds in the pot. Open *Care*, pick the
+shears or the tweezers and snip or pluck until the tree is perfectly groomed again
+(swipe through shoots or just tap them).
+
+**Horizons & streams** – six animated backdrops (dawn hills, Mount Fuji, moonlit night with
+fireflies, autumn leaves, falling sakura petals, the coast with waves and a sailboat) and
+streams you draw right into the raked sand. All unlocked through care achievements.
+
+**Stronger trees** – branches thicken with age and fork into side branches with their own
+leaf pads (ramification), like a real bonsai being developed over the years.
 
 Also: live timers, countdown to the next stage, growth path preview, slip log with notes,
 streak history, money kept / time reclaimed, optional password, installable on the phone.
@@ -28,6 +41,8 @@ No dependencies, no database, no external requests: Node + one JSON file.
 ![The garden](docs/garden.jpg)
 
 ![Trees with live timers and stages](docs/trees.jpg)
+
+![Care mode](docs/care.jpg)
 
 <details>
 <summary>All 33 growth stages · achievements</summary>
@@ -64,6 +79,36 @@ Your habits are kept; achievements for your past streaks are unlocked automatica
 
 **Your data** is `./data/garden.json` inside the project folder. Include it in your NAS backups.
 
+## Homepage dashboard
+
+Habitree has a small JSON endpoint for dashboards such as [Homepage](https://gethomepage.dev):
+`GET /api/widget` returns trees, longest streak, top stage, trees that need care,
+achievements and money kept. Without a password it is open; with `APP_PASSWORD` set,
+also set `WIDGET_KEY` and pass it as `?key=…`.
+
+In Homepage's `services.yaml`:
+
+```yaml
+- Home:
+    - Habitree:
+        href: http://<nas-ip>:6620
+        icon: http://<nas-ip>:6620/icon.svg
+        description: Habit garden
+        widget:
+          type: customapi
+          url: http://<nas-ip>:6620/api/widget?key=<WIDGET_KEY>
+          refreshInterval: 60000
+          mappings:
+            - field: longest
+              label: Longest streak
+            - field: topStage
+              label: Stage
+            - field: needCare
+              label: Need care
+            - field: achievements
+              label: Achievements
+```
+
 ## Run locally
 
 ```
@@ -78,6 +123,7 @@ node server.js            # http://localhost:6620   (Node 20+)
 | `APP_PASSWORD` | *(empty)* | Password for the garden; empty = no login |
 | `CURRENCY`     | `EUR`     | Currency for "money kept"                 |
 | `DATA_DIR`     | `/data`   | Where `garden.json` is stored             |
+| `WIDGET_KEY`   | *(empty)* | Key for `/api/widget` when a password is set |
 
 If you want to reach it from outside your home network, put it behind a VPN
 (Tailscale, WireGuard) or a reverse proxy with HTTPS, and set a password.

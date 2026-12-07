@@ -69,6 +69,32 @@ export const PALETTES = {
 
 // ---------- garden items ----------
 // w = width in % of the garden width when placed at the very front
+// ---------- garden horizons ----------
+export const SCENES = {
+  dawn:   { name: 'Dawn hills' },
+  fuji:   { name: 'Mount Fuji', locked: true },
+  night:  { name: 'Moonlit night', locked: true },
+  autumn: { name: 'Autumn valley', locked: true },
+  sakura: { name: 'Sakura spring', locked: true },
+  sea:    { name: 'Coast', locked: true },
+};
+
+// ---------- care: wild growth comes back over time ----------
+export const WILD_EVERY = 5 * HOUR, WILD_MAX = 9;
+
+// indices of wild growth (shoots, weeds, dead leaves) currently on a tree
+export function wildOf(h, now) {
+  const cs = currentStart(h);
+  const care = h.care || {};
+  const fresh = !care.since || ts(care.since) < cs;
+  const since = fresh ? cs : ts(care.since);
+  const cut = fresh ? [] : care.cut || [];
+  const n = Math.min(WILD_MAX, Math.max(0, Math.floor((now - since) / WILD_EVERY)));
+  const out = [];
+  for (let k = 0; k < n; k++) if (!cut.includes(k)) out.push(k);
+  return out;
+}
+
 export const ITEMS = {
   rock:      { name: 'Rock', w: 6.5, starter: true },
   grass:     { name: 'Grass tuft', w: 4.2, starter: true },
@@ -98,6 +124,7 @@ export const ITEMS = {
   goldcrane: { name: 'Golden crane', w: 5 },
   bench:     { name: 'Garden bench', w: 8 },
   cairn:     { name: 'Stone cairn', w: 3.4 },
+  stream:    { name: 'Stream', w: 0, tool: true }, // drawn, not placed
 };
 
 // ---------- streak helpers ----------
@@ -142,11 +169,14 @@ export function context(state, now) {
     notes: hs.reduce((a, x) => a + (x.h.relapses || []).filter((r) => r.note && r.note.trim()).length, 0),
     items: ((state.garden && state.garden.items) || []).length,
     unlocked: state.achievements || {},
+    trims: (state.stats && state.stats.trims) || 0,
+    careDays: ((state.stats && state.stats.careDays) || []).length,
+    tidyAll: hs.length >= 2 && hs.every((x) => stageInfo(x.cur.dur).index >= 12 && wildOf(x.h, now).length === 0),
   };
 }
 
 // ---------- achievements ----------
-export const CATS = ['Streaks', 'Garden', 'Resilience', 'Time', 'Kept', 'Mastery'];
+export const CATS = ['Streaks', 'Garden', 'Care', 'Resilience', 'Time', 'Kept', 'Mastery'];
 
 const streak = (id, name, T, label, item) => ({
   id, cat: 'Streaks', name, desc: `Stay away from a habit for ${label}`, reward: { item }, unit: 'ms',
@@ -226,6 +256,19 @@ export const ACHIEVEMENTS = [
   { id: 'time24h', cat: 'Kept', name: 'Found time', desc: 'Reclaim 24 hours of your life', reward: { item: 'bench' }, unit: 'min',
     check: (c) => ({ value: c.reclaimed, target: 24 * 60 }) },
 
+  { id: 'snip1', cat: 'Care', name: 'First snip', desc: 'Trim a tree for the first time', reward: { scene: 'fuji' }, unit: 'count',
+    check: (c) => ({ value: c.trims, target: 1 }) },
+  { id: 'care3', cat: 'Care', name: 'Tending', desc: 'Care for your trees on three different days', reward: { item: 'stream' }, unit: 'count',
+    check: (c) => ({ value: c.careDays, target: 3 }) },
+  { id: 'snip25', cat: 'Care', name: 'Bonsai barber', desc: 'Remove 25 wild shoots, weeds or dead leaves', reward: { scene: 'night' }, unit: 'count',
+    check: (c) => ({ value: c.trims, target: 25 }) },
+  { id: 'immaculate', cat: 'Care', name: 'Immaculate', desc: 'All trees (two or more, stage 12+) perfectly groomed at once', reward: { scene: 'autumn' }, unit: 'count',
+    check: (c) => ({ value: c.tidyAll ? 1 : 0, target: 1 }) },
+  { id: 'care7', cat: 'Care', name: 'Caretaker', desc: 'Care for your trees on seven different days', reward: { scene: 'sakura' }, unit: 'count',
+    check: (c) => ({ value: c.careDays, target: 7 }) },
+  { id: 'snip100', cat: 'Care', name: 'Master of the shears', desc: 'Remove 100 wild shoots, weeds or dead leaves', reward: { scene: 'sea' }, unit: 'count',
+    check: (c) => ({ value: c.trims, target: 100 }) },
+
   { id: 'designer', cat: 'Mastery', name: 'Garden designer', desc: 'Place 10 decorations in your garden', reward: { item: 'cairn' }, unit: 'count',
     check: (c) => ({ value: c.items, target: 10 }) },
   { id: 'collector', cat: 'Mastery', name: 'Collector', desc: 'Unlock 12 achievements', reward: { palette: 'frost' }, unit: 'count',
@@ -271,5 +314,11 @@ export function unlockedPalettes(achievements = {}) {
   return set;
 }
 
+export function unlockedScenes(achievements = {}) {
+  const set = new Set(Object.keys(SCENES).filter((k) => !SCENES[k].locked));
+  for (const a of ACHIEVEMENTS) if (achievements[a.id] && a.reward.scene) set.add(a.reward.scene);
+  return set;
+}
+
 export const achievementFor = (reward) =>
-  ACHIEVEMENTS.find((a) => a.reward.item === reward || a.reward.palette === reward);
+  ACHIEVEMENTS.find((a) => a.reward.item === reward || a.reward.palette === reward || a.reward.scene === reward);

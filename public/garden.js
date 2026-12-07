@@ -1,56 +1,77 @@
-// The garden: a paper diorama where all trees live and decorations can be arranged.
+// The garden: a paper diorama where all trees live and decorations, streams and horizons can be arranged.
 
-import { ITEMS, stageInfo, currentStart, unlockedItems, achievementFor } from './game.js';
+import { ITEMS, SCENES, stageInfo, currentStart, unlockedItems, unlockedScenes, achievementFor, wildOf } from './game.js';
 import { renderItem } from './items.js';
 import { renderBonsai } from './bonsai.js';
-import { f, scallop } from './paper.js';
+import { sceneSVG, sceneThumb } from './scenes.js';
+import { f, smooth } from './paper.js';
 
 const Y0 = 0.42, Y1 = 0.97;            // usable ground (fractions of the scene height)
 const TREE_W = 16;                     // tree width in % at the front
 const ITEM_SCALE = 1.25;
+const VW = 1600, VH = 900;             // garden coordinate system
 const scaleAt = (y) => 0.52 + 0.48 * Math.max(0, Math.min(1, (y - Y0) / (Y1 - Y0)));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let root, scroller, scene, layer, tagLayer, tools, inv, hint, editBtn;
+let root, scroller, scene, layer, tagLayer, water, bgWrap, fxWrap, tools, inv, hint, editBtn;
 let opts = {};
 let st = null;
 let editing = false, selected = null, drag = null, saveTimer = null, centered = false;
-const els = new Map(); // key -> element
+let drawing = null;       // null | { pts: [] } while a stream is being drawn
+let sceneShown = null;
+const els = new Map();    // key -> element
 
 const seenItems = () => { try { return JSON.parse(localStorage.getItem('bonsai.seenItems')) || null; } catch { return null; } };
 const setSeenItems = (v) => { try { localStorage.setItem('bonsai.seenItems', JSON.stringify(v)); } catch { /* ignore */ } };
 
-// ---------- backdrop ----------
-function hedge(y, step, r, color, seed) {
-  let d = `M-20,${y}`;
-  for (let x = -20, i = 0; x < 1620; x += step, i++) d += ` A${r},${r} 0 0 1 ${x + step},${y + ((i * seed) % 7) - 3}`;
-  return `<path d="${d} L1620,${y + 120} L-20,${y + 120}Z" fill="${color}" filter="url(#pcBig)"/>`;
+// ---------- streams ----------
+// a winding band of water, wider at the front (perspective)
+function streamSVG(s, sel) {
+  const P = s.pts.map(([x, y]) => [x * VW, y * VH]);
+  if (P.length < 2) return '';
+  const half = (y) => 9 + 30 * clamp((y / VH - Y0) / (Y1 - Y0), 0, 1);
+  const band = (extra) => {
+    const L = [], R = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+      let nx = -(b[1] - a[1]), ny = b[0] - a[0];
+      const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
+      const w = half(P[i][1]) + extra;
+      L.push([P[i][0] + nx * w * 0.45, P[i][1] + ny * w * 0.45]);   // flattened: we look at the ground at an angle
+      R.push([P[i][0] - nx * w * 0.45, P[i][1] - ny * w * 0.45]);
+    }
+    const Rr = [...R].reverse();
+    const cap = (p, q, c) => `Q${f(c[0])},${f(c[1])} ${f(q[0])},${f(q[1])} `;
+    const end = P[P.length - 1], start = P[0];
+    return `M${f(L[0][0])},${f(L[0][1])} ${smooth(L)}` + cap(L[L.length - 1], Rr[0], end) + smooth(Rr) + cap(Rr[Rr.length - 1], L[0], start) + 'Z';
+  };
+  const center = `M${f(P[0][0])},${f(P[0][1])} ${smooth(P)}`;
+  return `<g class="stream${sel ? ' sel' : ''}" data-key="s:${s.id}">
+    <path d="${band(12)}" fill="#cdbf9f" filter="url(#pcBig)"/>
+    <path d="${band(7)}" fill="#a9a395"/>
+    <path d="${band(0)}" fill="#86b0bd"/>
+    <path d="${band(-7)}" fill="#a2c6cf"/>
+    <path class="flow" d="${center}" stroke="#eef7f8" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-dasharray="16 34"/>
+    <path class="flow slow" d="${center}" stroke="#d7ebee" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-dasharray="6 46" transform="translate(0 5)"/>
+  </g>`;
 }
 
-function backdropSVG() {
-  let rakes = '';
-  let y = 418, gap = 10;
-  while (y < 860) {
-    const a = 2 + (y - 410) / 90;
-    const d = `M-10,${f(y)} Q400,${f(y - a)} 800,${f(y)} T1610,${f(y)}`;
-    rakes += `<path d="${d}" stroke="#d8cbb0" stroke-width="2.2" fill="none"/><path d="${d}" stroke="#f9f3e7" stroke-width="1.6" fill="none" transform="translate(0 2.4)"/>`;
-    gap *= 1.07; y += gap;
-  }
-  const cloud = (cx, cy, w, h) => `<path d="${scallop(cx, cy, w, h, Math.round(w / 34), [0.2, 0.7, 0.4, 0.9, 0.5])}" fill="#fbf7ef" filter="url(#pcBig)"/>`;
-  return `<svg class="g-bg" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
-    <rect width="1600" height="900" fill="#f1e8d6"/>
-    <circle cx="1250" cy="165" r="118" fill="#efc7a1" filter="url(#pcBig)"/>
-    <circle cx="1250" cy="165" r="86" fill="#f3d6b8"/>
-    ${cloud(330, 150, 260, 46)}${cloud(820, 96, 180, 34)}${cloud(1420, 270, 220, 40)}
-    <path d="M-20,330 L110,248 L210,300 L330,186 L470,290 L560,236 L700,312 L820,214 L960,300 L1080,226 L1220,302 L1340,206 L1480,292 L1620,236 L1620,440 L-20,440Z" fill="#d3d8c8" filter="url(#pcBig)"/>
-    <path d="M-20,350 C150,296 300,330 420,318 C560,304 640,352 800,334 C960,316 1100,288 1260,330 C1380,360 1500,316 1620,326 L1620,440 L-20,440Z" fill="#b9c5ae" filter="url(#pcBig)"/>
-    ${hedge(372, 52, 34, '#6f8a5b', 5)}${hedge(388, 66, 44, '#86a06c', 3)}
-    <path d="M-20,404 C300,394 600,410 900,400 C1200,392 1400,404 1620,398 L1620,920 L-20,920Z" fill="#ece2cc" filter="url(#pcBig)"/>
-    ${rakes}
-    ${hedge(872, 40, 26, '#7d9a5f', 4)}${hedge(886, 46, 30, '#94ad74', 6)}
-  </svg>`;
+function renderWater() {
+  const list = (st && st.garden.streams) || [];
+  let out = list.map((s) => streamSVG(s, selected === 's:' + s.id)).join('');
+  if (drawing && drawing.pts.length > 1) out += streamSVG({ id: 'draft', pts: drawing.pts }, false);
+  water.innerHTML = out;
+}
+
+function renderScene() {
+  const id = (st && st.garden.scene) || 'dawn';
+  if (sceneShown === id) return;
+  const { bg, fx } = sceneSVG(id);
+  bgWrap.innerHTML = bg;
+  fxWrap.innerHTML = fx;
+  sceneShown = id;
 }
 
 // ---------- setup ----------
@@ -65,8 +86,10 @@ export function initGarden(container, options) {
     <div class="g-frame">
       <div class="g-scroll">
         <div class="g-scene">
-          ${backdropSVG()}
+          <div class="g-bgwrap"></div>
+          <svg class="g-water" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none" aria-hidden="true"></svg>
           <div class="g-layer"></div>
+          <div class="g-fxwrap"></div>
           <div class="g-tags"></div>
           <div class="g-tools" hidden>
             <button data-act="flip" title="Mirror">⇋ Flip</button>
@@ -77,12 +100,17 @@ export function initGarden(container, options) {
       </div>
     </div>
     <div class="g-inv" hidden>
-      <div class="g-inv-head"><b>Your collection</b><span></span></div>
+      <div class="g-inv-head"><b>Horizon</b><span class="g-scene-sub"></span></div>
+      <div class="g-scenes"></div>
+      <div class="g-inv-head" style="margin-top:18px"><b>Your collection</b><span class="g-inv-sub"></span></div>
       <div class="g-inv-grid"></div>
     </div>`;
   scroller = root.querySelector('.g-scroll');
   scene = root.querySelector('.g-scene');
   layer = root.querySelector('.g-layer');
+  water = root.querySelector('.g-water');
+  bgWrap = root.querySelector('.g-bgwrap');
+  fxWrap = root.querySelector('.g-fxwrap');
   tagLayer = root.querySelector('.g-tags');
   tools = root.querySelector('.g-tools');
   inv = root.querySelector('.g-inv');
@@ -93,6 +121,13 @@ export function initGarden(container, options) {
   root.querySelector('[data-plant]').onclick = () => opts.onPlant?.();
   tools.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || !selected) return;
+    if (selected.startsWith('s:')) {
+      if (b.dataset.act === 'remove') {
+        st.garden.streams = st.garden.streams.filter((s) => 's:' + s.id !== selected);
+        select(null); renderWater(); scheduleSave();
+      }
+      return;
+    }
     const el = els.get(selected); if (!el) return;
     if (b.dataset.act === 'flip') { el._obj.flip = !el._obj.flip; place(el); scheduleSave(); }
     if (b.dataset.act === 'remove' && el._kind === 'item') {
@@ -101,21 +136,21 @@ export function initGarden(container, options) {
     }
   });
 
-  layer.addEventListener('pointerdown', onDown);
-  layer.addEventListener('pointermove', onMove);
-  layer.addEventListener('pointerup', onUp);
-  layer.addEventListener('pointercancel', onUp);
+  scene.addEventListener('pointerdown', onDown);
+  scene.addEventListener('pointermove', onMove);
+  scene.addEventListener('pointerup', onUp);
+  scene.addEventListener('pointercancel', onUp);
   layer.addEventListener('click', (e) => {
     if (editing) return;
     const el = e.target.closest('.g-tree');
     if (el) opts.onTree?.(el._obj.habitId);
   });
-  scene.addEventListener('pointerdown', (e) => { if (editing && !e.target.closest('.g-obj, .g-tools')) select(null); });
   document.addEventListener('keydown', (e) => {
-    if (!editing || !selected || !root.offsetParent) return;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && els.get(selected)?._kind === 'item' && !e.target.closest('input,textarea')) {
-      tools.querySelector('[data-act=remove]').click();
-    }
+    if (!editing || !root.offsetParent) return;
+    if (e.key === 'Escape' && drawing) { drawing = null; renderWater(); updateHint(); return; }
+    if (!selected || e.target.closest('input,textarea')) return;
+    const removable = selected.startsWith('s:') || els.get(selected)?._kind === 'item';
+    if ((e.key === 'Delete' || e.key === 'Backspace') && removable) tools.querySelector('[data-act=remove]').click();
   });
   window.addEventListener('resize', positionTools);
 }
@@ -129,12 +164,15 @@ export function onShow() {
 
 export function setEditing(on) {
   editing = on;
+  drawing = null;
   root.classList.toggle('editing', on);
+  root.classList.remove('drawing');
   editBtn.textContent = on ? 'Done' : 'Arrange garden';
   editBtn.classList.toggle('primary', on);
   inv.hidden = !on;
   if (!on) select(null);
   if (on) { renderInventory(); markItemsSeen(); }
+  renderWater();
   updateHint();
 }
 
@@ -174,6 +212,8 @@ function place(el) {
 
 export function updateGarden(state) {
   st = state;
+  st.garden.streams ||= [];
+  st.garden.scene ||= 'dawn';
   const keep = new Set();
   st.habits.forEach((h, i) => {
     const key = 't:' + h.id;
@@ -186,7 +226,7 @@ export function updateGarden(state) {
     }
     el._habit = h;
     el._tag.querySelector('b').textContent = h.name;
-    el.title = editing ? '' : `${h.name} – open`;
+    el._key = '';
   });
   for (const it of st.garden.items) {
     const key = 'i:' + it.id;
@@ -197,7 +237,9 @@ export function updateGarden(state) {
   }
   for (const [key, el] of els) if (!keep.has(key)) { el.remove(); el._tag?.remove(); els.delete(key); if (selected === key) select(null); }
   root.querySelector('.g-empty').hidden = st.habits.length > 0;
-  tick(Date.now(), true);
+  renderScene();
+  renderWater();
+  tick(Date.now());
   if (editing) renderInventory();
   updateHint();
 }
@@ -209,20 +251,20 @@ function shortStreak(ms) {
   return `${m}m`;
 }
 
-export function tick(now, force = false) {
+export function tick(now) {
   if (!st) return;
   for (const h of st.habits) {
     const el = els.get('t:' + h.id);
     if (!el) continue;
     const ms = now - currentStart(h);
     const info = stageInfo(ms);
-    if (force || el._stage !== info.index || el._pal !== h.palette) {
-      if (!el._busy) {
-        el.querySelector('.g-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false });
-        el._stage = info.index; el._pal = h.palette;
-      }
+    const wild = wildOf(h, now);
+    const key = `${info.index}:${h.palette}:${wild.join(',')}`;
+    if (el._key !== key && !el._busy) {
+      el.querySelector('.g-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false, wild });
+      el._key = key;
     }
-    const t = shortStreak(ms);
+    const t = shortStreak(ms) + (wild.length >= 3 ? ' ✂' : '');
     if (el._t !== t) { el._tag.querySelector('span').textContent = t; el._t = t; }
   }
 }
@@ -235,29 +277,58 @@ export function setBusy(habitId, busy) {
 }
 
 // ---------- editing ----------
-function select(key) {
-  if (selected) els.get(selected)?.classList.remove('sel');
+function select(key, at) {
+  if (selected && !selected.startsWith('s:')) els.get(selected)?.classList.remove('sel');
   selected = key;
-  if (key) els.get(key)?.classList.add('sel');
+  if (key && !key.startsWith('s:')) els.get(key)?.classList.add('sel');
   tools.hidden = !key;
   if (key) {
+    const isStream = key.startsWith('s:');
     const el = els.get(key);
-    tools.querySelector('[data-act=remove]').hidden = el._kind !== 'item';
+    tools.querySelector('[data-act=flip]').hidden = isStream;
+    tools.querySelector('[data-act=remove]').hidden = !(isStream || el?._kind === 'item');
+    tools._at = at;
     positionTools();
   }
+  renderWater();
 }
 
 function positionTools() {
   if (!selected || tools.hidden) return;
+  const sr = scene.getBoundingClientRect();
+  if (selected.startsWith('s:')) {
+    if (tools._at) { tools.style.left = tools._at[0] + 'px'; tools.style.top = Math.max(44, tools._at[1] - 14) + 'px'; }
+    return;
+  }
   const el = els.get(selected); if (!el) return;
-  const r = el.querySelector('.g-art').getBoundingClientRect(), sr = scene.getBoundingClientRect();
+  const r = el.querySelector('.g-art').getBoundingClientRect();
   tools.style.left = (r.left + r.width / 2 - sr.left) + 'px';
   tools.style.top = Math.max(44, r.top - sr.top - 8) + 'px';
 }
 
+function scenePoint(e) {
+  const r = scene.getBoundingClientRect();
+  return [clamp((e.clientX - r.left) / r.width, 0.01, 0.99), clamp((e.clientY - r.top) / r.height, Y0, 0.99)];
+}
+
 function onDown(e) {
-  if (!editing) return;
-  const el = e.target.closest('.g-obj'); if (!el) return;
+  if (!editing || e.target.closest('.g-tools')) return;
+  if (drawing) {
+    e.preventDefault();
+    scene.setPointerCapture(e.pointerId);
+    drawing.pts = [scenePoint(e)];
+    drawing.active = true;
+    return;
+  }
+  const streamEl = e.target.closest('.stream');
+  const el = e.target.closest('.g-obj');
+  if (!el) {
+    if (streamEl) {
+      const r = scene.getBoundingClientRect();
+      select(streamEl.dataset.key, [e.clientX - r.left, e.clientY - r.top]);
+    } else select(null);
+    return;
+  }
   e.preventDefault();
   const rect = scene.getBoundingClientRect();
   drag = { el, sx: e.clientX, sy: e.clientY, ox: el._obj.x, oy: el._obj.y, w: rect.width, h: rect.height, moved: false };
@@ -265,6 +336,12 @@ function onDown(e) {
   select(el.dataset.key);
 }
 function onMove(e) {
+  if (drawing && drawing.active) {
+    const p = scenePoint(e), last = drawing.pts[drawing.pts.length - 1];
+    const r = scene.getBoundingClientRect();
+    if (Math.hypot((p[0] - last[0]) * r.width, (p[1] - last[1]) * r.height) > 14) { drawing.pts.push(p); renderWater(); }
+    return;
+  }
   if (!drag) return;
   const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
   if (!drag.moved && Math.hypot(dx, dy) < 4) return;
@@ -276,24 +353,37 @@ function onMove(e) {
   positionTools();
 }
 function onUp() {
+  if (drawing && drawing.active) {
+    const pts = drawing.pts;
+    drawing = null;
+    root.classList.remove('drawing');
+    if (pts.length >= 3) { st.garden.streams.push({ id: rid(), pts }); scheduleSave(); }
+    renderWater();
+    updateHint();
+    return;
+  }
   if (!drag) return;
   const d = drag; drag = null;
   d.el.classList.remove('dragging');
-  if (d.moved) {
-    if (d.el._kind === 'tree') st.garden.trees[d.el._obj.habitId] = { x: d.el._obj.x, y: d.el._obj.y, flip: !!d.el._obj.flip };
-    scheduleSave();
-  }
+  if (d.moved) scheduleSave();
 }
 
 function scheduleSave() {
-  // keep tree positions (including flips) in the model
   for (const el of els.values()) if (el._kind === 'tree') st.garden.trees[el._obj.habitId] = { x: el._obj.x, y: el._obj.y, flip: !!el._obj.flip };
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => opts.save?.({ items: st.garden.items, trees: st.garden.trees }), 450);
+  saveTimer = setTimeout(() => opts.save?.({ items: st.garden.items, trees: st.garden.trees, streams: st.garden.streams, scene: st.garden.scene }), 450);
   updateHint();
 }
 
 function addItem(type) {
+  if (ITEMS[type].tool) { // the stream is drawn, not placed
+    select(null);
+    drawing = { pts: [], active: false };
+    root.classList.add('drawing');
+    updateHint();
+    scroller.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
   const view = scroller.scrollLeft + scroller.clientWidth / 2;
   const x = clamp(view / scene.clientWidth + (Math.random() - 0.5) * 0.08, 0.05, 0.95);
   const it = { id: rid(), type, x, y: 0.7 + Math.random() * 0.12, flip: Math.random() < 0.3 };
@@ -304,6 +394,13 @@ function addItem(type) {
   place(el);
   el.classList.add('pop');
   select('i:' + it.id);
+  scheduleSave();
+}
+
+function setScene(id) {
+  st.garden.scene = id;
+  renderScene();
+  renderInventory();
   scheduleSave();
 }
 
@@ -322,21 +419,35 @@ export function initSeen(achievements) {
   if (!seenItems()) setSeenItems([...unlockedItems(achievements)]);
 }
 
+const STREAM_ART = `<svg viewBox="0 0 100 60" class="item"><path d="M8,52 C30,50 26,30 50,30 C74,30 70,12 92,10" stroke="#cdbf9f" stroke-width="15" fill="none" stroke-linecap="round"/><path d="M8,52 C30,50 26,30 50,30 C74,30 70,12 92,10" stroke="#86b0bd" stroke-width="10" fill="none" stroke-linecap="round"/><path d="M8,52 C30,50 26,30 50,30 C74,30 70,12 92,10" stroke="#eef7f8" stroke-width="2" fill="none" stroke-dasharray="6 10"/></svg>`;
+export const itemArt = (k) => (k === 'stream' ? STREAM_ART : renderItem(k));
+
 function renderInventory() {
   if (!st) return;
+  const scenes = unlockedScenes(st.achievements);
+  inv.querySelector('.g-scene-sub').textContent = `${scenes.size} of ${Object.keys(SCENES).length} unlocked`;
+  inv.querySelector('.g-scenes').innerHTML = Object.entries(SCENES).map(([k, sc]) => {
+    const ok = scenes.has(k), a = ok ? null : achievementFor(k);
+    return `<button class="scene-tile ${ok ? '' : 'locked'} ${st.garden.scene === k ? 'on' : ''}" data-scene="${k}" ${ok ? '' : 'disabled'} title="${ok ? esc(sc.name) : `Unlock with “${esc(a?.name || '')}”`}">
+      ${sceneThumb(k)}<span class="inv-name">${esc(sc.name)}</span><span class="inv-sub">${ok ? (st.garden.scene === k ? 'active' : '&nbsp;') : esc(a?.name || '')}</span></button>`;
+  }).join('');
+  inv.querySelectorAll('.scene-tile:not(.locked)').forEach((b) => b.onclick = () => setScene(b.dataset.scene));
+
   const have = unlockedItems(st.achievements);
   const seen = seenItems() || [];
   const placed = {};
   for (const it of st.garden.items) placed[it.type] = (placed[it.type] || 0) + 1;
+  placed.stream = st.garden.streams.length;
   const keys = Object.keys(ITEMS);
   const sorted = [...keys.filter((k) => have.has(k)), ...keys.filter((k) => !have.has(k))];
-  inv.querySelector('.g-inv-head span').textContent = `${have.size} of ${keys.length} unlocked · tap to place, drag to move`;
+  inv.querySelector('.g-inv-sub').textContent = `${have.size} of ${keys.length} unlocked · tap to place, drag to move`;
   inv.querySelector('.g-inv-grid').innerHTML = sorted.map((k) => {
     const ok = have.has(k);
     const a = ok ? null : achievementFor(k);
-    return `<button class="inv-tile ${ok ? '' : 'locked'}" data-type="${k}" ${ok ? '' : 'disabled'} title="${ok ? `Place ${esc(ITEMS[k].name)}` : `Unlock with “${esc(a?.name || '')}”`}">
-      <span class="inv-art">${renderItem(k)}</span>
-      <span class="inv-name">${esc(ITEMS[k].name)}</span>
+    const tool = ITEMS[k].tool;
+    return `<button class="inv-tile ${ok ? '' : 'locked'}" data-type="${k}" ${ok ? '' : 'disabled'} title="${ok ? (tool ? 'Draw a stream into the sand' : `Place ${esc(ITEMS[k].name)}`) : `Unlock with “${esc(a?.name || '')}”`}">
+      <span class="inv-art">${itemArt(k)}</span>
+      <span class="inv-name">${esc(ITEMS[k].name)}${tool ? ' · draw' : ''}</span>
       <span class="inv-sub">${ok ? (placed[k] ? `${placed[k]} placed` : '&nbsp;') : esc(a?.name || '')}</span>
       ${ok && !seen.includes(k) ? '<i class="badge">new</i>' : ''}
     </button>`;
@@ -346,7 +457,8 @@ function renderInventory() {
 
 function updateHint() {
   if (!st) return;
-  if (editing) hint.textContent = 'Drag trees and decorations. Things further back look smaller.';
+  if (drawing) hint.textContent = 'Draw the stream: drag across the sand. Esc cancels.';
+  else if (editing) hint.textContent = 'Drag trees and decorations. Tap a stream to remove it. Things further back look smaller.';
   else if (!st.habits.length) hint.textContent = '';
   else hint.textContent = 'Tap a tree to see its story.';
 }

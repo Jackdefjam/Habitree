@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { ITEMS, newlyUnlocked, unlockedItems, unlockedPalettes } from './public/game.js';
+import { ITEMS, SCENES, MAX_STAGE, newlyUnlocked, unlockedItems, unlockedPalettes, unlockedScenes, wildOf, currentStart, stageInfo, ACHIEVEMENTS } from './public/game.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = parseInt(process.env.PORT || '6620', 10);
@@ -14,7 +14,8 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'garden.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PASSWORD = process.env.APP_PASSWORD || '';
-const MAX_ITEMS = 150;
+const MAX_ITEMS = 150, MAX_STREAMS = 12;
+const WIDGET_KEY = process.env.WIDGET_KEY || '';
 
 // ---------- storage ----------
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -46,7 +47,12 @@ function load() {
   db.garden ||= defaultGarden();
   db.garden.trees ||= {};
   db.garden.items ||= [];
+  db.garden.streams ||= [];
+  db.garden.scene ||= 'dawn';
   db.achievements ||= {};
+  db.stats ||= {};
+  db.stats.trims ||= 0;
+  db.stats.careDays ||= [];
   return db;
 }
 
@@ -66,7 +72,7 @@ function refresh() {
 refresh();
 save();
 
-const state = () => ({ habits: db.habits, garden: db.garden, achievements: db.achievements, now: new Date().toISOString() });
+const state = () => ({ habits: db.habits, garden: db.garden, achievements: db.achievements, stats: db.stats, now: new Date().toISOString() });
 
 // ---------- helpers ----------
 const MIME = {
@@ -154,7 +160,50 @@ function cleanGarden(input) {
     const x = within(p.x, 0, 1), y = within(p.y, 0.38, 1);
     if (x !== null && y !== null) trees[h.id] = { x, y, flip: !!p.flip };
   }
-  return { items, trees };
+  const streams = [];
+  if (allowed.has('stream')) {
+    for (const st of Array.isArray(input.streams) ? input.streams : []) {
+      if (streams.length >= MAX_STREAMS || !st || !Array.isArray(st.pts)) continue;
+      const pts = [];
+      for (const p of st.pts.slice(0, 80)) {
+        const x = within(p && p[0], 0, 1), y = within(p && p[1], 0.38, 1);
+        if (x !== null && y !== null) pts.push([+x.toFixed(4), +y.toFixed(4)]);
+      }
+      if (pts.length >= 2) streams.push({ id: String(st.id || crypto.randomUUID()).slice(0, 40), pts });
+    }
+  }
+  const scene = unlockedScenes(db.achievements).has(input.scene) ? input.scene : (db.garden.scene || 'dawn');
+  return { items, trees, streams, scene };
+}
+
+const localDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ || undefined }).format(new Date());
+
+function fmtDuration(ms) {
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  if (d >= 1) return `${d}d ${h % 24}h`;
+  if (h >= 1) return `${h}h ${m % 60}m`;
+  return `${m}m`;
+}
+
+// small summary for dashboards such as Homepage (customapi widget)
+function widget() {
+  const now = Date.now();
+  const rows = db.habits.map((h) => ({ h, ms: now - currentStart(h), wild: wildOf(h, now).length }));
+  const best = rows.reduce((a, r) => (!a || r.ms > a.ms ? r : a), null);
+  const kept = db.habits.reduce((a, h) => a + (h.costPerDay || 0) * (now - currentStart(h)) / 86400000, 0);
+  const cur = process.env.CURRENCY || 'EUR';
+  return {
+    trees: rows.length,
+    longest: best ? fmtDuration(best.ms) : '–',
+    longestName: best ? best.h.name : '',
+    longestDays: best ? Math.floor(best.ms / 86400000) : 0,
+    topStage: best ? `${stageInfo(best.ms).index}/${MAX_STAGE}` : '–',
+    needCare: rows.filter((r) => r.wild >= 3).length,
+    achievements: `${Object.keys(db.achievements).length}/${ACHIEVEMENTS.length}`,
+    kept: new Intl.NumberFormat('de-DE', { style: 'currency', currency: cur }).format(kept),
+    keptValue: Math.round(kept * 100) / 100,
+    habits: rows.map((r) => ({ name: r.h.name, streak: fmtDuration(r.ms), days: Math.floor(r.ms / 86400000), stage: stageInfo(r.ms).index, wild: r.wild })),
+  };
 }
 
 // ---------- auth (optional) ----------
@@ -188,6 +237,12 @@ async function api(req, res, parts) {
   }
   if (parts[0] === 'session') {
     return send(res, 200, { authRequired: !!PASSWORD, authed: authed(req), currency: process.env.CURRENCY || 'EUR' });
+  }
+  if (parts[0] === 'widget' && method === 'GET') {
+    const key = new URL(req.url, 'http://x').searchParams.get('key') || req.headers['x-widget-key'] || '';
+    const keyOk = WIDGET_KEY && key.length === WIDGET_KEY.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(WIDGET_KEY));
+    if (PASSWORD && !keyOk && !authed(req)) return send(res, 401, { error: 'set WIDGET_KEY and pass it as ?key=' });
+    return send(res, 200, widget(), { 'Access-Control-Allow-Origin': '*' });
   }
   if (!authed(req)) return send(res, 401, { error: 'unauthorized' });
 
@@ -236,6 +291,24 @@ async function api(req, res, parts) {
       return send(res, 200, state());
     }
     return send(res, 405, { error: 'method not allowed' });
+  }
+
+  if (sub === 'care' && method === 'POST') {
+    const body = await readBody(req);
+    const now = Date.now();
+    const visible = wildOf(habit, now);
+    const ks = [...new Set((Array.isArray(body.cut) ? body.cut : []).map(Number))].filter((k) => visible.includes(k));
+    if (ks.length) {
+      const fresh = !habit.care || !habit.care.since || new Date(habit.care.since).getTime() < currentStart(habit);
+      const care = fresh ? { since: new Date(currentStart(habit)).toISOString(), cut: [] } : { since: habit.care.since, cut: [...(habit.care.cut || [])] };
+      care.cut.push(...ks);
+      habit.care = visible.every((k) => care.cut.includes(k)) ? { since: new Date(now).toISOString(), cut: [] } : care;
+      db.stats.trims += ks.length;
+      const day = localDay();
+      if (!db.stats.careDays.includes(day)) db.stats.careDays = [...db.stats.careDays, day].slice(-400);
+      save(); refresh();
+    }
+    return send(res, 200, state());
   }
 
   if (sub === 'relapses') {

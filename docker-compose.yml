@@ -10,6 +10,15 @@ services:
       - APP_PASSWORD=change-me
       - CURRENCY=EUR
       - TZ=Europe/Berlin
+      # Key for the Homepage dashboard widget (/api/widget?key=...), needed when a password is set
+      # - WIDGET_KEY=choose-a-long-random-key
     volumes:
       # Your data lives here as a single JSON file (garden.json) – back this folder up
       - ./data:/data
+    # Optional: let Homepage (gethomepage.dev) discover the app automatically
+    # labels:
+    #   - homepage.group=Home
+    #   - homepage.name=Habitree
+    #   - homepage.icon=http://<nas-ip>:6620/icon.svg
+    #   - homepage.href=http://<nas-ip>:6620
+    #   - homepage.description=Habit garden

@@ -110,6 +110,34 @@
     <div class="sheet" id="detail"></div>
   </dialog>
 
+  <!-- care -->
+  <dialog id="careDlg" class="wide">
+    <div class="sheet">
+      <div class="detail-head">
+        <div><h2 id="careTitle"></h2><p class="muted" id="careSub"></p></div>
+        <button class="close" data-close aria-label="Close">×</button>
+      </div>
+      <div class="care-grid">
+        <div class="care-stage" id="careStage" data-tool="shears"></div>
+        <div class="care-side">
+          <div class="tool-pick">
+            <button class="tool on" data-tool="shears" title="Shears (1)">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="13" cy="35" r="7" fill="none" stroke="#b9503a" stroke-width="4"/><circle cx="31" cy="38" r="7" fill="none" stroke="#b9503a" stroke-width="4"/><path d="M17,30 L40,6 M26,32 L30,8" stroke="#6b6660" stroke-width="3.4" stroke-linecap="round"/></svg>
+              <span>Shears<small>stray shoots, suckers</small></span>
+            </button>
+            <button class="tool" data-tool="tweezers" title="Tweezers (2)">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20,44 L14,8 Q14,4 18,5 L24,40 M28,44 L34,8 Q34,4 30,5 L24,40" fill="none" stroke="#6b6660" stroke-width="3.4" stroke-linejoin="round"/><rect x="17" y="38" width="14" height="7" rx="2" fill="#c99f3a"/></svg>
+              <span>Tweezers<small>weeds, dead leaves</small></span>
+            </button>
+          </div>
+          <div class="tidy"><b id="careTidy"></b><div class="bar"><i id="careBar"></i></div></div>
+          <ul class="care-counts" id="careCounts"></ul>
+          <p class="care-tip" id="careTip"></p>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- login -->
   <dialog id="loginDlg">
     <form id="loginForm" class="sheet">
