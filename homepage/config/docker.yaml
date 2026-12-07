@@ -1,0 +1,4 @@
+# Verbindung zu Docker auf dem NAS (der Socket ist in der docker-compose.yml nur lesend eingebunden).
+# In services.yaml heißt der Eintrag „server: nas“ – dann zeigt Homepage, ob der Container läuft.
+nas:
+  socket: /var/run/docker.sock

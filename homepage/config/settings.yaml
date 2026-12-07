@@ -1,0 +1,37 @@
+# Grundeinstellungen – https://gethomepage.dev/configs/settings/
+title: Zuhause
+description: Startseite für das NAS
+language: de
+theme: light                 # hell und warm wie Habitree; „dark“ geht auch
+color: stone
+headerStyle: clean
+cardStyle: hairline
+blockStyle: refined
+statusStyle: dot             # grüner Punkt = Container läuft
+iconStyle: theme
+useEqualHeights: true
+hideVersion: true
+target: _blank               # Apps öffnen in einem neuen Tab
+
+# Einfach lostippen: sucht in deinen Apps und Lesezeichen, sonst im Netz
+quicklaunch:
+  searchDescriptions: true
+  provider: duckduckgo
+
+# Reihenfolge und Spalten der Gruppen (Namen wie in services.yaml und bookmarks.yaml)
+layout:
+  Meine Apps:
+    style: row
+    columns: 2
+  NAS:
+    style: row
+    columns: 2
+  Projekte:
+    style: row
+    columns: 3
+  Schule:
+    style: row
+    columns: 4
+  Hilfe:
+    style: row
+    columns: 3

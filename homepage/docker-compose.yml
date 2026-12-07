@@ -1,0 +1,28 @@
+# Homepage – die Startseite für dein NAS, mit Habitree, discbox und deinen anderen Apps.
+#
+# UGOS Pro: Docker → Projekt → Erstellen → Speicherort z. B. /docker/homepage → diesen Text einfügen.
+# Vorher den Ordner „config“ aus diesem Paket nach /docker/homepage/config hochladen (siehe README.md).
+#
+# Nur EINE Sache anpassen: 192.168.1.10 an beiden markierten Stellen durch die IP deines NAS ersetzen.
+
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:latest
+    container_name: homepage
+    restart: unless-stopped
+    ports:
+      - "6600:3000"                    # Aufruf im Browser: http://<NAS-IP>:6600
+    volumes:
+      - ./config:/app/config           # die Dateien aus dem Ordner config
+      - /var/run/docker.sock:/var/run/docker.sock:ro   # zeigt, ob deine Container laufen (nur lesend)
+    environment:
+      TZ: Europe/Berlin
+      # ← deine NAS-IP mit :6600. Weitere Adressen mit Komma, ohne Leerzeichen,
+      #   z. B. "192.168.1.10:6600,mein-nas.local:6600"
+      HOMEPAGE_ALLOWED_HOSTS: "192.168.1.10:6600"
+      # ← deine NAS-IP ohne Port. Alle Links und Widgets in config/services.yaml bauen darauf auf.
+      HOMEPAGE_VAR_NAS: "192.168.1.10"
+      # Nur nötig, wenn Habitree mit APP_PASSWORD geschützt ist: denselben Wert wie WIDGET_KEY bei Habitree eintragen
+      HOMEPAGE_VAR_HABITREE_KEY: ""
+      # Nur nötig, wenn discbox mit DISCBOX_PASSWORD geschützt ist (dann auch die zwei Zeilen in services.yaml einkommentieren)
+      HOMEPAGE_VAR_DISCBOX_PASSWORD: ""

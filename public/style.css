@@ -606,9 +606,9 @@ fieldset.trigger-pick legend { font-size: 13px; color: var(--muted); padding: 0;
 .ins-grid .ins-card { margin-bottom: 0; }
 .ins-grid + .ins-card { margin-top: 14px; }
 .hbars { display: grid; gap: 6px; margin-top: 8px; }
-.hrow { display: grid; grid-template-columns: 9.5em 1fr; align-items: center; gap: 10px; font-size: 13px; outline: none; }
+.hrow { display: grid; grid-template-columns: 10.5em 1fr; align-items: center; gap: 10px; font-size: 13px; outline: none; }
 .hrow:focus-visible .htrack i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--ink); }
-.hl { color: var(--ink); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl { color: var(--ink); text-align: right; line-height: 1.2; overflow-wrap: anywhere; }
 .htrack { display: flex; align-items: center; gap: 6px; height: 18px; }
 .htrack i { display: block; height: 16px; min-width: 3px; border-radius: 0 4px 4px 0; }
 .htrack b { font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -679,3 +679,16 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
   .studio-stage { max-width: 420px; width: 100%; margin: 0 auto; }
   .act { width: 74px; padding: 8px 4px 6px; }
 }
+
+/* language + backup */
+.i18n-wait body { visibility: hidden; }
+.backup-buttons { justify-content: flex-start; flex-wrap: wrap; margin-top: 0; }
+.snapshots summary { cursor: pointer; font-size: 14px; color: var(--ink); padding: 4px 0; }
+.snapshots[open] summary { margin-bottom: 6px; }
+.snap-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.snap-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fdfbf7; font-size: 13px; }
+.snap-list li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.snap-list li b { font-weight: 600; color: var(--ink); }
+.snap-list li span { color: var(--muted); font-size: 12px; }
+.snap-list li button { font-size: 12px; padding: 5px 10px; }
+.snap-list .snap-empty { border: 0; background: none; padding: 0; color: var(--muted); }

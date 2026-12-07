@@ -1,0 +1,133 @@
+# Deine Apps – https://gethomepage.dev/configs/services/
+# {{HOMEPAGE_VAR_NAS}} wird durch die NAS-IP aus der docker-compose.yml ersetzt.
+# „server: nas“ + „container: …“ zeigt einen grünen Punkt, solange der Container läuft (Klick darauf: CPU/RAM).
+
+- Meine Apps:
+    - Habitree:
+        icon: http://{{HOMEPAGE_VAR_NAS}}:6620/icon.svg
+        href: http://{{HOMEPAGE_VAR_NAS}}:6620
+        description: Gewohnheiten loslassen im Bonsai-Garten
+        server: nas
+        container: habitree
+        widget:
+          type: customapi
+          # discreet=1: nur Zahlen, keine Namen deiner Gewohnheiten – auch nicht in den Daten für den Browser
+          url: http://{{HOMEPAGE_VAR_NAS}}:6620/api/widget?lang=de&discreet=1&key={{HOMEPAGE_VAR_HABITREE_KEY}}
+          refreshInterval: 60000
+          mappings:
+            - field: trees
+              label: Bäume
+            - field: longest
+              label: Längste Serie
+            - field: needCare
+              label: Brauchen Pflege
+            - field: achievements
+              label: Erfolge
+
+    - discbox:
+        icon: http://{{HOMEPAGE_VAR_NAS}}:6619/favicon.svg
+        href: http://{{HOMEPAGE_VAR_NAS}}:6619
+        description: Deine CD-Sammlung in 3D
+        server: nas
+        container: discbox
+        widget:
+          type: customapi
+          url: http://{{HOMEPAGE_VAR_NAS}}:6619/api/status
+          refreshInterval: 300000
+          # Nur mit DISCBOX_PASSWORD: die Rauten vor den nächsten zwei Zeilen entfernen
+          # username: discbox
+          # password: "{{HOMEPAGE_VAR_DISCBOX_PASSWORD}}"
+          mappings:
+            - field: albums
+              label: Alben
+              format: number
+            - field: tracks
+              label: Titel
+              format: number
+            - field: covers.front
+              label: Mit Cover
+              format: number
+            - field: scannedAt
+              label: Gescannt
+              format: relativeDate
+              locale: de
+              style: short
+
+- NAS:
+    - UGOS Pro:
+        icon: ugreen.png
+        href: http://{{HOMEPAGE_VAR_NAS}}:9999
+        description: Systemsteuerung, Dateien und Docker
+        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:9999
+
+    # Jellyfin: Port 8096 ist der Standard. Läuft bei dir kein Jellyfin, diesen Block einfach löschen.
+    # Für Zahlen (Filme, Serien, Alben) in Jellyfin unter Dashboard → API-Schlüssel einen Schlüssel anlegen
+    # und den widget-Teil einkommentieren.
+    - Jellyfin:
+        icon: jellyfin.png
+        href: http://{{HOMEPAGE_VAR_NAS}}:8096
+        description: Filme, Serien und Musik
+        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:8096
+        # widget:
+        #   type: jellyfin
+        #   url: http://{{HOMEPAGE_VAR_NAS}}:8096
+        #   key: DEIN-API-SCHLÜSSEL
+        #   enableBlocks: true
+        #   enableNowPlaying: false
+
+# ---------------------------------------------------------------------------------------------
+# Weitere Apps: den passenden Block unter „Meine Apps“ oder „NAS“ einfügen (gleiche Einrückung)
+# und den Port anpassen, falls du einen anderen gewählt hast. Die Symbole kommen automatisch.
+#
+#    - ntfy:
+#        icon: ntfy.png
+#        href: http://{{HOMEPAGE_VAR_NAS}}:6630
+#        description: Benachrichtigungen aufs Handy
+#        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:6630
+#
+#    - Immich:
+#        icon: immich.png
+#        href: http://{{HOMEPAGE_VAR_NAS}}:2283
+#        description: Fotos und Videos
+#        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:2283
+#
+#    - Paperless-ngx:
+#        icon: paperless-ngx.png
+#        href: http://{{HOMEPAGE_VAR_NAS}}:8000
+#        description: Dokumente und Briefe
+#        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:8000
+#
+#    - Home Assistant:
+#        icon: home-assistant.png
+#        href: http://{{HOMEPAGE_VAR_NAS}}:8123
+#        description: Smart Home
+#        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:8123
+#
+#    - Audiobookshelf:
+#        icon: audiobookshelf.png
+#        href: http://{{HOMEPAGE_VAR_NAS}}:13378
+#        description: Hörbücher und Podcasts
+#        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:13378
+#
+#    - Navidrome:
+#        icon: navidrome.png
+#        href: http://{{HOMEPAGE_VAR_NAS}}:4533
+#        description: Musik-Streaming
+#        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:4533
+#
+#    - AdGuard Home:
+#        icon: adguard-home.png
+#        href: http://{{HOMEPAGE_VAR_NAS}}:3000
+#        description: Werbeblocker fürs ganze Netz
+#        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:3000
+#
+#    - Uptime Kuma:
+#        icon: uptime-kuma.png
+#        href: http://{{HOMEPAGE_VAR_NAS}}:3001
+#        description: Überwacht deine Dienste
+#        siteMonitor: http://{{HOMEPAGE_VAR_NAS}}:3001
+#
+# Läuft eine App in einem Docker-Container, kannst du statt siteMonitor auch
+#        server: nas
+#        container: NAME-DES-CONTAINERS
+# eintragen – dann zeigt der Punkt den Container-Zustand.

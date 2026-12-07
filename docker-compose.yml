@@ -13,9 +13,10 @@ services:
       # Key for the Homepage dashboard widget (/api/widget?key=...), needed when a password is set
       # - WIDGET_KEY=choose-a-long-random-key
     volumes:
-      # Your data lives here as a single JSON file (garden.json) – back this folder up
+      # Your data lives here: garden.json plus daily snapshots in backups/ – back this folder up
       - ./data:/data
-    # Optional: let Homepage (gethomepage.dev) discover the app automatically
+    # The ready-made start page in homepage/ already lists Habitree. Only if you build your own
+    # Homepage setup with Docker discovery instead, these labels add Habitree automatically:
     # labels:
     #   - homepage.group=Home
     #   - homepage.name=Habitree

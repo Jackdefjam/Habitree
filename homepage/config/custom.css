@@ -1,0 +1,42 @@
+/* Papier-Look passend zu Habitree – gilt nur im hellen Design. Zum Abschalten: Datei leeren. */
+html:not(.dark) {
+  --ht-bg: #efe6d5;
+  --ht-paper: #f9f4ea;
+  --ht-ink: #2e2a25;
+  --ht-muted: #8a8072;
+  --ht-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, ui-serif, serif;
+  --ht-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .24  0 0 0 0 .14  0 0 0 .5 -.12'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+html:not(.dark) body {
+  background: radial-gradient(1200px 600px at 50% -10%, #f6efe2 0%, var(--ht-bg) 60%) fixed !important;
+  color: var(--ht-ink);
+}
+/* feines Papierkorn über der ganzen Seite */
+html:not(.dark) body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+  background-image: var(--ht-grain); opacity: .45; mix-blend-mode: multiply;
+}
+html:not(.dark) .service-group-name,
+html:not(.dark) .bookmark-group-name,
+html:not(.dark) .information-widget-greeting {
+  font-family: var(--ht-serif); font-weight: 500; letter-spacing: .01em; color: var(--ht-ink) !important;
+}
+html:not(.dark) .service-card,
+html:not(.dark) .bookmark a > div {
+  background: var(--ht-paper) var(--ht-grain) !important;
+  border: 0 !important;
+  box-shadow: 0 1px 1px rgba(70, 45, 20, .08), 0 2px 4px rgba(70, 45, 20, .06), 0 10px 20px -16px rgba(70, 45, 20, .55) !important;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+html:not(.dark) .service-card:hover,
+html:not(.dark) .bookmark a:hover > div {
+  transform: translateY(-1px);
+  box-shadow: 0 1px 1px rgba(70, 45, 20, .1), 0 6px 14px -6px rgba(70, 45, 20, .35) !important;
+}
+html:not(.dark) .service-name { color: var(--ht-ink); }
+html:not(.dark) .service-description,
+html:not(.dark) .bookmark-description { color: var(--ht-muted) !important; }
+/* die Zahlen-Kästchen der Widgets */
+html:not(.dark) .service-block {
+  background: #f1e8d7 !important; border-radius: 8px;
+}

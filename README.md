@@ -62,6 +62,19 @@ your streaks are getting longer, and a tip for your biggest trigger.
 stage, an achievement unlocks or a visitor arrives. Quiet hours, and a discreet mode that
 never shows habit names (on by default).
 
+**English and German** – the whole app, including achievements, the tree's little chats,
+insights and phone reminders, in English or German. It follows the browser by default; pick a
+language under ⚙ Settings (it is stored on the server, so every device and the phone
+reminders use it).
+
+**Backup** – ⚙ Settings → *Download backup* saves the whole garden as one JSON file: trees,
+slips, shapes and their history, achievements, decorations, streams and settings (never your
+password or ntfy token). *Restore from a file* shows what is inside before it replaces anything.
+On top of that the server keeps a snapshot of each day for two weeks and one right before every
+restore (in `data/backups/`), so a restore can always be undone from the same dialog.
+
+![Deutsch](docs/deutsch.jpg)
+
 **Stronger trees** – branches thicken with age and fork into side branches with their own
 leaf pads (ramification), like a real bonsai being developed over the years.
 
@@ -151,12 +164,19 @@ phone only reaches it through a VPN such as Tailscale.
 
 ## Homepage dashboard
 
-Habitree has a small JSON endpoint for dashboards such as [Homepage](https://gethomepage.dev):
-`GET /api/widget` returns trees, longest streak, top stage, trees that need care,
-achievements and money kept. Without a password it is open; with `APP_PASSWORD` set,
-also set `WIDGET_KEY` and pass it as `?key=…`.
+**Ready-made start page:** the folder [`homepage/`](homepage/) holds a complete
+[Homepage](https://gethomepage.dev) setup for the NAS – Habitree and discbox with live numbers,
+container status dots, NAS load, search and bookmarks, in the same paper look.
+Setup steps (in German) are in [`homepage/README.md`](homepage/README.md).
 
-In Homepage's `services.yaml`:
+![Start page](docs/homepage.jpg)
+
+Habitree's part of it is a small JSON endpoint, `GET /api/widget`: trees, longest streak,
+top stage, trees that need care, achievements and money kept.
+
+- `?lang=de` or `?lang=en` – language of the durations and stage names
+- `?discreet=1` – leaves out every habit name (a start page is often seen by others)
+- `?key=…` – needed when `APP_PASSWORD` is set: set `WIDGET_KEY` and pass the same value
 
 ```yaml
 - Home:
@@ -166,13 +186,13 @@ In Homepage's `services.yaml`:
         description: Habit garden
         widget:
           type: customapi
-          url: http://<nas-ip>:6620/api/widget?key=<WIDGET_KEY>
+          url: http://<nas-ip>:6620/api/widget?lang=en&discreet=1&key=<WIDGET_KEY>
           refreshInterval: 60000
           mappings:
+            - field: trees
+              label: Trees
             - field: longest
               label: Longest streak
-            - field: topStage
-              label: Stage
             - field: needCare
               label: Need care
             - field: achievements
@@ -208,9 +228,22 @@ public/bonsai.js     procedural papercraft bonsai (33 stages, 5 pots)
 public/items.js      papercraft garden decorations
 public/paper.js      cut-paper drawing helpers
 public/garden.js     garden diorama + arrange mode
+public/care.js       care mode (shears and tweezers)
+public/studio.js     shaping studio with undo / redo and version history
+public/topiary.js    shaping orders
+public/insights.js   patterns in slips
+public/i18n.js       tiny translation helper (English text is the key)
+public/lang/de.js    German
 public/app.js        everything else in the UI
 public/style.css     paper look
+homepage/            ready-made Homepage start page for the NAS
 ```
 
 API: `GET /api/state`, `POST /api/habits`, `PUT/DELETE /api/habits/:id`,
-`POST /api/habits/:id/relapses`, `DELETE /api/habits/:id/relapses/:rid`, `PUT /api/garden`.
+`POST /api/habits/:id/relapses`, `DELETE /api/habits/:id/relapses/:rid`, `PUT /api/garden`,
+`PUT /api/habits/:id/style`, `POST /api/habits/:id/care`, `POST /api/orders`, `PUT /api/settings`,
+`GET /api/backup`, `POST /api/restore` (`?dry=1` only checks the file), `GET /api/backups`,
+`GET /api/backups/:name`, `POST /api/backups/:name/restore`, `GET /api/widget`.
+
+**Translations:** every text in the code is English and goes through `t()`. To add a language,
+copy `public/lang/de.js`, translate the values, and register it in `public/i18n.js`.

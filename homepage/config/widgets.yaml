@@ -1,0 +1,36 @@
+# Kopfzeile – https://gethomepage.dev/widgets/info/
+- greeting:
+    text_size: xl
+    text: Zuhause
+
+- datetime:
+    text_size: md
+    locale: de
+    format:
+      weekday: long
+      day: numeric
+      month: long
+      hour: 2-digit
+      minute: 2-digit
+
+# CPU und Arbeitsspeicher des NAS; „disk“ zeigt den Speicher, auf dem der Ordner config liegt (dein Volume)
+- resources:
+    label: NAS
+    cpu: true
+    memory: true
+    disk: /app/config
+    expanded: true
+
+- search:
+    provider: duckduckgo
+    target: _blank
+
+# Wetter: die Rauten (#) vor den Zeilen entfernen und Breiten-/Längengrad deines Orts eintragen
+# (z. B. aus Google Maps: Rechtsklick auf den Ort). Das Beispiel ist Berlin.
+# - openmeteo:
+#     label: Wetter
+#     latitude: 52.52
+#     longitude: 13.40
+#     timezone: Europe/Berlin
+#     units: metric
+#     cache: 15

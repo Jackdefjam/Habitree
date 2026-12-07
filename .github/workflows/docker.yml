@@ -39,9 +39,13 @@ jobs:
           docker run -d --name habitree-test -p 6620:6620 -e APP_PASSWORD= habitree:test
           for i in $(seq 1 30); do curl -fs http://localhost:6620/api/session >/dev/null && break; sleep 1; done
           curl -fs http://localhost:6620/ | grep -q "<title>Habitree</title>"
-          for f in app.js game.js bonsai.js items.js garden.js paper.js scenes.js care.js insights.js topiary.js studio.js style.css; do curl -fs -o /dev/null "http://localhost:6620/$f"; done
+          for f in app.js game.js bonsai.js items.js garden.js paper.js scenes.js care.js insights.js topiary.js studio.js i18n.js lang/de.js style.css; do curl -fs -o /dev/null "http://localhost:6620/$f"; done
           curl -fs -X POST http://localhost:6620/api/habits -H 'Content-Type: application/json' -d '{"name":"CI test"}' | grep -q '"CI test"'
           curl -fs http://localhost:6620/api/state | grep -q '"seed"'
+          curl -fs -X PUT http://localhost:6620/api/settings -H 'Content-Type: application/json' -d '{"lang":"de"}' | grep -q '"lang":"de"'
+          curl -fs "http://localhost:6620/api/widget?lang=de&discreet=1" | grep -q '"trees":1'
+          curl -fs http://localhost:6620/api/backup -o /tmp/backup.json && grep -q '"app": "habitree"' /tmp/backup.json
+          curl -fs -X POST "http://localhost:6620/api/restore?dry=1" -H 'Content-Type: application/json' --data-binary @/tmp/backup.json | grep -q '"trees":1'
           docker exec habitree-test test -s /data/garden.json
           echo "Container works."
 

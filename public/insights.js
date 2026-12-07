@@ -1,6 +1,8 @@
 // Insights: patterns in your slips – triggers (from the chips and from your notes, German or English),
 // weekdays and times of day, plus a few plain-language takeaways.
 
+import { t, tn, nf, durShort } from './i18n.js';
+
 const BAR = '#5a8f3f', PEAK = '#2f5f22'; // validated against the paper surface (dataviz skill)
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -24,7 +26,7 @@ export const TRIGGERS = [
   { id: 'work', label: 'Work', tip: 'Put a small buffer between work and the evening – a walk, music, a shower.',
     words: ['work', 'arbeit', 'job', 'office', 'büro', 'meeting', 'chef', 'boss', 'schule', 'school', 'unterricht', 'klausur', 'exam', 'prüfung', 'korrektur', 'konferenz'] },
 ];
-const TRIGGER = Object.fromEntries(TRIGGERS.map((t) => [t.id, t]));
+const TRIGGER = Object.fromEntries(TRIGGERS.map((x) => [x.id, x]));
 
 const STOP = new Set(('the a an and or but to of in on at for with from by is was were be been it this that there i me my we you he she they them our your ' +
   'had have has do did done not no so too very just again then than when what which who after before because about into over out up down ' +
@@ -57,12 +59,14 @@ function slipsOf(habits, filter) {
 }
 
 // ---------- tiny accessible charts (HTML bars, hover/tap tooltip, table view) ----------
-function columns(title, labels, values, { unit = 'slip', fmtTick = (l) => l, peakNote = '' } = {}) {
+const slipsN = (v) => tn(v, '{n} slip', '{n} slips');
+
+function columns(title, labels, values, { fmtTick = (l) => l, peakNote = '' } = {}) {
   const max = Math.max(1, ...values), total = values.reduce((a, b) => a + b, 0) || 1;
   const peak = values.indexOf(Math.max(...values));
   const bars = labels.map((l, i) => {
     const v = values[i];
-    const tip = `${l}: ${v} ${unit}${v === 1 ? '' : 's'} (${Math.round((v / total) * 100)}%)`;
+    const tip = `${l}: ${slipsN(v)} (${Math.round((v / total) * 100)}%)`;
     return `<div class="col" data-tip="${esc(tip)}" tabindex="0" aria-label="${esc(tip)}">
       <span class="col-v">${i === peak && v ? v : ''}</span>
       <i style="height:${((v / max) * 100).toFixed(1)}%;background:${i === peak && v ? PEAK : BAR}"></i>
@@ -70,44 +74,45 @@ function columns(title, labels, values, { unit = 'slip', fmtTick = (l) => l, pea
   }).join('');
   return `<section class="ins-card"><h3>${esc(title)}</h3>${peakNote ? `<p class="ins-sub">${esc(peakNote)}</p>` : ''}
     <div class="cols" style="--n:${labels.length}">${bars}</div>
-    ${table(labels, values, unit)}</section>`;
+    ${table(labels, values)}</section>`;
 }
 
 function hbars(title, rows, sub = '') {
   const max = Math.max(1, ...rows.map((r) => r.v)), total = rows.reduce((a, r) => a + r.v, 0) || 1;
   const body = rows.map((r, i) => {
-    const tip = `${r.label}: ${r.v} of ${r.of} slips (${Math.round((r.v / r.of) * 100)}%)`;
+    const tip = t('{label}: {n} of {of} slips ({pct}%)', { label: r.label, n: r.v, of: r.of, pct: Math.round((r.v / r.of) * 100) });
     return `<div class="hrow" data-tip="${esc(tip)}" tabindex="0" aria-label="${esc(tip)}">
       <span class="hl">${esc(r.label)}</span>
       <span class="htrack"><i style="width:${((r.v / max) * 100).toFixed(1)}%;background:${r.id === 'none' ? '#c4b9a6' : i === 0 ? PEAK : BAR}"></i><b>${r.v}</b></span></div>`;
   }).join('');
   void total;
   return `<section class="ins-card"><h3>${esc(title)}</h3>${sub ? `<p class="ins-sub">${esc(sub)}</p>` : ''}<div class="hbars">${body}</div>
-    ${table(rows.map((r) => r.label), rows.map((r) => r.v), 'slip')}</section>`;
+    ${table(rows.map((r) => r.label), rows.map((r) => r.v))}</section>`;
 }
 
-function table(labels, values, unit) {
-  return `<details class="ins-table"><summary>Show as table</summary><table><thead><tr><th></th><th>${unit}s</th></tr></thead><tbody>
+function table(labels, values) {
+  return `<details class="ins-table"><summary>${t('Show as table')}</summary><table><thead><tr><th></th><th>${t('Slips')}</th></tr></thead><tbody>
     ${labels.map((l, i) => `<tr><td>${esc(l)}</td><td>${values[i]}</td></tr>`).join('')}</tbody></table></details>`;
 }
 
 // ---------- the view ----------
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const ON_DAYS = ['on Mondays', 'on Tuesdays', 'on Wednesdays', 'on Thursdays', 'on Fridays', 'on Saturdays', 'on Sundays'];
 const dayIdx = (d) => (d.getDay() + 6) % 7; // Monday first
-const PARTS = [[5, 12, 'mornings'], [12, 17, 'afternoons'], [17, 22, 'evenings'], [22, 29, 'late nights']];
+const PARTS = [[5, 12, 'mornings need a plan.'], [12, 17, 'afternoons need a plan.'], [17, 22, 'evenings need a plan.'], [22, 29, 'late nights need a plan.']];
 const partOf = (h) => (PARTS.find(([a, b]) => (h >= a && h < b) || (h + 24 >= a && h + 24 < b)) || PARTS[3])[2];
 
 export function renderInsights(el, state, filter, onFilter) {
   const habits = state.habits;
   if (filter !== 'all' && !habits.some((h) => h.id === filter)) filter = 'all';
   const slips = slipsOf(habits, filter);
-  const chips = `<div class="ins-filter" role="tablist">${[['all', 'All trees'], ...habits.map((h) => [h.id, h.name])]
+  const chips = `<div class="ins-filter" role="tablist">${[['all', t('All trees')], ...habits.map((h) => [h.id, h.name])]
     .map(([id, name]) => `<button class="chip ${filter === id ? 'on' : ''}" data-filter="${esc(id)}">${esc(name)}</button>`).join('')}</div>`;
-  const head = `<div class="ach-head"><div><h2>Insights</h2><p class="muted">Patterns in your slips – so you can see the next one coming.</p></div></div>`;
+  const head = `<div class="ach-head"><div><h2>${t('Insights')}</h2><p class="muted">${t('Patterns in your slips – so you can see the next one coming.')}</p></div></div>`;
 
   if (slips.length < 3) {
-    el.innerHTML = head + chips + `<div class="ins-empty"><p><b>${slips.length ? `Only ${slips.length} slip${slips.length === 1 ? '' : 's'} so far.` : 'No slips logged yet – wonderful.'}</b></p>
-      <p class="muted">Patterns show up after a few logged slips. When it happens, pick what led to it or jot a short note – that is what makes this page useful.</p></div>`;
+    el.innerHTML = head + chips + `<div class="ins-empty"><p><b>${slips.length ? tn(slips.length, 'Only {n} slip so far.', 'Only {n} slips so far.') : t('No slips logged yet – wonderful.')}</b></p>
+      <p class="muted">${t('Patterns show up after a few logged slips. When it happens, pick what led to it or jot a short note – that is what makes this page useful.')}</p></div>`;
     bind(el, onFilter);
     return;
   }
@@ -119,9 +124,9 @@ export function renderInsights(el, state, filter, onFilter) {
     if (s.cats.length) noted++;
     for (const c of s.cats) counts[c] = (counts[c] || 0) + 1;
   }
-  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([id, v]) => ({ label: TRIGGER[id].label, v, of: slips.length, id }));
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([id, v]) => ({ label: t(TRIGGER[id].label), v, of: slips.length, id }));
   const unknown = slips.length - noted;
-  if (unknown) rows.push({ label: 'No trigger noted', v: unknown, of: slips.length, id: 'none' });
+  if (unknown) rows.push({ label: t('No trigger noted'), v: unknown, of: slips.length, id: 'none' });
 
   // words that keep coming up in notes but are not in a category
   const words = {};
@@ -153,37 +158,32 @@ export function renderInsights(el, state, filter, onFilter) {
   // takeaways
   const takeaways = [];
   const top = rows[0] && rows[0].id !== 'none' ? rows[0] : rows[1];
-  if (top && top.id !== 'none') takeaways.push(`<b>${esc(top.label)}</b> is your most common trigger – ${top.v} of ${slips.length} slips.`);
-  if (byDay[peakDay] >= 2 && byDay[peakDay] / slips.length >= 0.22) takeaways.push(`Most slips happen on <b>${DAYS[peakDay]}s</b> (${byDay[peakDay]} of ${slips.length}).`);
-  if (win >= 2) takeaways.push(`Your riskiest time is between <b>${winAt}:00 and ${(winAt + 3) % 24}:00</b> – ${partOf(winAt + 1)} need a plan.`);
+  if (top && top.id !== 'none') takeaways.push(t('<b>{trigger}</b> is your most common trigger – {n} of {total} slips.', { trigger: esc(top.label), n: top.v, total: slips.length }));
+  if (byDay[peakDay] >= 2 && byDay[peakDay] / slips.length >= 0.22) takeaways.push(t('Most slips happen <b>{day}</b> ({n} of {total}).', { day: t(ON_DAYS[peakDay]), n: byDay[peakDay], total: slips.length }));
+  if (win >= 2) takeaways.push(t('Your riskiest time is between <b>{from} and {to}</b> – {plan}', { from: `${winAt}:00`, to: `${(winAt + 3) % 24}:00`, plan: t(partOf(winAt + 1)) }));
   if (before.length === 3) {
     const r = avg(recent) / Math.max(1, avg(before));
-    if (r >= 1.25) takeaways.push(`Good news: your last three streaks were <b>${r.toFixed(1)}× longer</b> than the three before.`);
-    else if (r <= 0.75) takeaways.push('Your recent streaks were shorter than before. That happens – look at the triggers below and pick one to plan for.');
+    if (r >= 1.25) takeaways.push(t('Good news: your last three streaks were <b>{x}× longer</b> than the three before.', { x: nf(r) }));
+    else if (r <= 0.75) takeaways.push(t('Your recent streaks were shorter than before. That happens – look at the triggers below and pick one to plan for.'));
   }
-  const tip = top && TRIGGER[top.id] ? TRIGGER[top.id].tip : null;
+  const tip = top && TRIGGER[top.id] ? t(TRIGGER[top.id].tip) : null;
 
   const hours = Array.from({ length: 24 }, (_, i) => `${i}:00`);
   el.innerHTML = head + chips + `
     <div class="ins-tiles">
-      <div class="tile"><span>Slips logged</span><b>${slips.length}</b></div>
-      <div class="tile"><span>With a trigger</span><b>${Math.round((noted / slips.length) * 100)}%</b></div>
-      <div class="tile"><span>Average streak</span><b>${fmtDur(avg(streaks))}</b></div>
-      <div class="tile"><span>Last 30 days</span><b>${slips.filter((s) => s.at > Date.now() - 30 * 864e5).length}</b></div>
+      <div class="tile"><span>${t('Slips logged')}</span><b>${slips.length}</b></div>
+      <div class="tile"><span>${t('With a trigger')}</span><b>${Math.round((noted / slips.length) * 100)}%</b></div>
+      <div class="tile"><span>${t('Average streak')}</span><b>${durShort(avg(streaks))}</b></div>
+      <div class="tile"><span>${t('Last 30 days')}</span><b>${slips.filter((s) => s.at > Date.now() - 30 * 864e5).length}</b></div>
     </div>
-    ${takeaways.length ? `<section class="ins-card ins-take"><h3>What stands out</h3><ul>${takeaways.map((t) => `<li>${t}</li>`).join('')}</ul>${tip ? `<p class="ins-tip">${esc(tip)}</p>` : ''}</section>` : ''}
+    ${takeaways.length ? `<section class="ins-card ins-take"><h3>${t('What stands out')}</h3><ul>${takeaways.map((x) => `<li>${x}</li>`).join('')}</ul>${tip ? `<p class="ins-tip">${esc(tip)}</p>` : ''}</section>` : ''}
     <div class="ins-grid">
-      ${hbars('Triggers', rows, unknown ? 'Tip: pick a trigger or write a note when you log a slip.' : '')}
-      ${columns('Weekdays', DAYS, byDay, { fmtTick: (l) => l.slice(0, 2) })}
+      ${hbars(t('Triggers'), rows, unknown ? t('Tip: pick a trigger or write a note when you log a slip.') : '')}
+      ${columns(t('Weekdays'), DAYS.map((d) => t(d)), byDay, { fmtTick: (l) => l.slice(0, 2) })}
     </div>
-    ${columns('Time of day', hours, byHour, { fmtTick: (l, i) => (i % 3 === 0 ? String(i) : ''), peakNote: 'Hours in your local time' })}
-    ${topWords.length ? `<section class="ins-card"><h3>Often in your notes</h3><div class="ins-words">${topWords.map(([w, v]) => `<span class="chip">${esc(w)} <b>${v}</b></span>`).join('')}</div></section>` : ''}`;
+    ${columns(t('Time of day'), hours, byHour, { fmtTick: (l, i) => (i % 3 === 0 ? String(i) : ''), peakNote: t('Hours in your local time') })}
+    ${topWords.length ? `<section class="ins-card"><h3>${t('Often in your notes')}</h3><div class="ins-words">${topWords.map(([w, v]) => `<span class="chip">${esc(w)} <b>${v}</b></span>`).join('')}</div></section>` : ''}`;
   bind(el, onFilter);
-}
-
-function fmtDur(ms) {
-  const h = Math.floor(ms / 36e5), d = Math.floor(h / 24);
-  return d >= 1 ? `${d}d ${h % 24}h` : `${h}h ${Math.floor((ms % 36e5) / 6e4)}m`;
 }
 
 function bind(el, onFilter) {

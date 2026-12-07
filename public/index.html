@@ -11,6 +11,8 @@
   <meta name="apple-mobile-web-app-title" content="Habitree">
   <meta name="application-name" content="Habitree">
   <link rel="stylesheet" href="/style.css">
+  <!-- hide the English page text for a moment while a translation is applied (never longer than 1.5 s) -->
+  <script>try{var l=JSON.parse(localStorage.getItem('bonsai.lang'));if((l&&l!=='en'&&l!=='auto')||((!l||l==='auto')&&!/^en/i.test(navigator.language||'en'))){document.documentElement.className+=' i18n-wait';setTimeout(function(){document.documentElement.classList.remove('i18n-wait')},1500)}}catch(e){}</script>
 </head>
 <body>
   <!-- shared paper effects for every drawing on the page -->
@@ -32,7 +34,7 @@
   <header class="top">
     <div class="brand">
       <span class="kanji" aria-hidden="true">盆栽</span>
-      <span class="word">habitree</span>
+      <span class="word" data-no-t>habitree</span>
     </div>
     <nav class="tabs" aria-label="Views">
       <button class="tab" data-view="garden">Garden<i class="dot" hidden></i></button>
@@ -233,27 +235,36 @@
   <dialog id="settingsDlg">
     <form id="settingsForm" class="sheet">
       <h2>Settings</h2>
-      <label><span>Seasons</span>
-        <select name="season">
-          <option value="auto">Follow the calendar</option>
-          <option value="spring">Always spring</option>
-          <option value="summer">Always summer</option>
-          <option value="autumn">Always autumn</option>
-          <option value="winter">Always winter</option>
-          <option value="off">Off</option>
-        </select>
-        <small id="seasonNow"></small>
-      </label>
+      <div class="row">
+        <label><span>Language</span>
+          <select name="lang">
+            <option value="auto">Automatic (browser)</option>
+            <option value="de" data-no-t>Deutsch</option>
+            <option value="en" data-no-t>English</option>
+          </select>
+        </label>
+        <label><span>Seasons</span>
+          <select name="season">
+            <option value="auto">Follow the calendar</option>
+            <option value="spring">Always spring</option>
+            <option value="summer">Always summer</option>
+            <option value="autumn">Always autumn</option>
+            <option value="winter">Always winter</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+      </div>
+      <small class="muted small" id="seasonNow"></small>
       <fieldset class="set-group">
         <legend>Reminders on your phone (ntfy)</legend>
         <label class="check"><input type="checkbox" name="enabled"> <span>Send notifications</span></label>
         <div class="ntfy-fields">
           <div class="row">
-            <label><span>ntfy server</span><input name="url" placeholder="https://ntfy.sh" autocomplete="off"></label>
+            <label><span>ntfy server</span><input name="url" placeholder="https://ntfy.sh" autocomplete="off" data-no-t></label>
             <label><span>Topic</span><span class="with-btn"><input name="topic" placeholder="my-garden-…" autocomplete="off"><button type="button" id="randTopic" title="Make up a hard-to-guess topic">Random</button></span></label>
           </div>
           <label><span>Access token or user:password <small>· only for protected servers</small></span><input name="token" type="password" autocomplete="new-password"><small id="tokenState"></small></label>
-          <label><span>Open this address when I tap a notification</span><input name="appUrl" placeholder="http://192.168.1.10:6620" autocomplete="off"></label>
+          <label><span>Open this address when I tap a notification</span><input name="appUrl" placeholder="http://192.168.1.10:6620" autocomplete="off" data-no-t></label>
           <div class="checks">
             <label class="check"><input type="checkbox" name="care"> <span>A tree needs care</span></label>
             <label class="check"><input type="checkbox" name="stages"> <span>A tree reaches a new stage <small>(from stage 9 · one day)</small></span></label>
@@ -269,6 +280,21 @@
           <p class="error" id="ntfyError"></p>
           <div class="buttons" style="justify-content:flex-start"><button type="button" id="ntfyTest">Send a test</button><span class="muted small" id="ntfyTestState"></span></div>
         </div>
+      </fieldset>
+      <fieldset class="set-group">
+        <legend>Backup</legend>
+        <p class="muted small">Save your whole garden as a file – trees, slips, shapes, achievements, decorations and settings. Your password and ntfy token stay out of it.</p>
+        <div class="buttons backup-buttons">
+          <button type="button" id="backupDownload">⤓ Download backup</button>
+          <button type="button" id="backupRestore">⤒ Restore from a file…</button>
+          <input type="file" id="backupFile" accept="application/json,.json" hidden>
+        </div>
+        <p class="error" id="backupError"></p>
+        <details class="snapshots" id="snapshots">
+          <summary>Automatic snapshots on your server</summary>
+          <p class="muted small">Habitree keeps one snapshot per day for two weeks, and one right before every restore – so a restore can always be undone.</p>
+          <ul class="snap-list" id="snapList"></ul>
+        </details>
       </fieldset>
       <div class="buttons">
         <button type="button" class="ghost" data-close>Cancel</button>

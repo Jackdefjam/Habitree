@@ -117,14 +117,14 @@ export function seasonOf(date = new Date()) {
 // ---------- topiary orders (a visitor brings a bush and wants a shape) ----------
 export const ORDER_EVERY = 8 * HOUR, ORDER_MAX = 3;
 export const SHAPES = {
-  ball:     { name: 'Round ball' },
-  heart:    { name: 'Heart' },
-  cloud:    { name: 'Cloud' },
-  star:     { name: 'Star' },
-  mushroom: { name: 'Mushroom' },
-  pine:     { name: 'Little pine' },
-  diamond:  { name: 'Diamond' },
-  moon:     { name: 'Crescent moon' },
+  ball:     { name: 'Round ball', a: 'a round ball' },
+  heart:    { name: 'Heart', a: 'a heart' },
+  cloud:    { name: 'Cloud', a: 'a cloud' },
+  star:     { name: 'Star', a: 'a star' },
+  mushroom: { name: 'Mushroom', a: 'a mushroom' },
+  pine:     { name: 'Little pine', a: 'a little pine' },
+  diamond:  { name: 'Diamond', a: 'a diamond' },
+  moon:     { name: 'Crescent moon', a: 'a crescent moon' },
 };
 export const VISITORS = [
   { id: 'frog', name: 'Kero the frog', bush: ['#6f8f4e', '#8fae68', '#b4cb8b'] },
@@ -257,12 +257,13 @@ export function context(state, now) {
 // ---------- achievements ----------
 export const CATS = ['Streaks', 'Garden', 'Care', 'Resilience', 'Time', 'Kept', 'Mastery'];
 
-const streak = (id, name, T, label, item) => ({
-  id, cat: 'Streaks', name, desc: `Stay away from a habit for ${label}`, reward: { item }, unit: 'ms',
+// desc may contain {span}; translate it with achText() below
+const streak = (id, name, T, span, item) => ({
+  id, cat: 'Streaks', name, desc: 'Stay away from a habit for {span}', span, reward: { item }, unit: 'ms',
   check: (c) => ({ value: c.best, target: T, at: c.reach(T) }),
 });
-const total = (id, name, T, label, item) => ({
-  id, cat: 'Time', name, desc: `Grow your trees for ${label} in total`, reward: { item }, unit: 'ms',
+const total = (id, name, T, span, item) => ({
+  id, cat: 'Time', name, desc: 'Grow your trees for {span} in total', span, reward: { item }, unit: 'ms',
   check: (c) => ({ value: c.total, target: T }),
 });
 const allAtOnce = (T) => (c) => ({
@@ -359,6 +360,9 @@ export const ACHIEVEMENTS = [
   { id: 'master', cat: 'Mastery', name: 'Master gardener', desc: 'Unlock every other achievement', reward: { palette: 'aurum' }, unit: 'count',
     check: (c) => ({ value: Object.keys(c.unlocked).filter((k) => k !== 'master').length, target: ACHIEVEMENTS.length - 1 }) },
 ];
+
+// name and description in the reader's language: tr is t() in the browser or a bound tl() on the server
+export const achText = (a, tr) => ({ name: tr(a.name), desc: tr(a.desc, { span: a.span ? tr(a.span) : '' }) });
 
 export function progress(a, c) {
   const r = a.check(c);

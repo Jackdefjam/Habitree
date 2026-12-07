@@ -4,6 +4,7 @@
 import { SHAPES, orderAt, ordersOf } from './game.js';
 import { renderItem } from './items.js';
 import { rng, f, P, gshadow, star } from './paper.js';
+import { t, tn } from './i18n.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const CX = 100, CY = 92, BOX_W = 116, BOX_H = 104, TOL = 4.2;
@@ -135,10 +136,11 @@ function wishSVG(id, color) {
 // ---------- the order dialog ----------
 let dlg, stageEl, opts, cur = null, cutSet = new Set(), groups = [], group = null, last = null, lastSound = 0;
 
+// {a_shape} is the shape with its article ("a heart"), so every language can pick the right form
 const GREET = [
-  (v, s) => `Could you trim my bush into a ${s}, please?`,
-  (v, s) => `I have always dreamed of a ${s}. Can you do it?`,
-  (v, s) => `My bush is a mess. A ${s} would make me so happy!`,
+  'Could you trim my bush into {a_shape}, please?',
+  'I have always dreamed of {a_shape}. Can you do it?',
+  'My bush is a mess. {A_shape} would make me so happy!',
 ];
 const VERDICT = {
   3: ['Perfect! That is exactly what I had in mind.', 'Wonderful work – I will tell everyone in the garden!'],
@@ -196,12 +198,12 @@ export function openOrder(state) {
   const poly = shapePoly(shape);
   cur = { serial: o.serial, shape, visitor, poly, tufts: bushOf(o.serial, poly), done: false };
   cutSet = new Set(); groups = []; group = null;
-  const sname = SHAPES[shape].name.toLowerCase();
+  const a = t(SHAPES[shape].a);
   $('#orderAvatar', dlg).innerHTML = renderItem(visitor.id);
-  $('#orderWho', dlg).textContent = visitor.name;
-  $('#orderSay', dlg).textContent = GREET[o.serial % GREET.length](visitor, sname);
+  $('#orderWho', dlg).textContent = t(visitor.name);
+  $('#orderSay', dlg).textContent = t(GREET[o.serial % GREET.length], { a_shape: a, A_shape: a.charAt(0).toUpperCase() + a.slice(1) });
   $('#orderWish', dlg).innerHTML = wishSVG(shape, visitor.bush[1]);
-  $('#orderWishName', dlg).textContent = SHAPES[shape].name;
+  $('#orderWishName', dlg).textContent = t(SHAPES[shape].name);
   $('#orderResult', dlg).hidden = true;
   $('#orderTools', dlg).hidden = false;
   stageEl.classList.remove('no-guide', 'finished');
@@ -233,7 +235,7 @@ function undo() {
 }
 function updateUndo() {
   $('#orderUndo', dlg).disabled = !groups.length;
-  $('#orderCount', dlg).textContent = cutSet.size ? `${cutSet.size} snips` : 'Swipe the shears through everything that sticks out.';
+  $('#orderCount', dlg).textContent = cutSet.size ? tn(cutSet.size, '{n} snip', '{n} snips') : t('Swipe the shears through everything that sticks out.');
 }
 
 export function scoreOf(tufts, cut) {
@@ -259,8 +261,8 @@ async function finish() {
   $('#orderScore', dlg).textContent = `${res.score}%`;
   $('#orderStars', dlg).innerHTML = [0, 1, 2].map((i) => `<svg viewBox="0 0 40 40" class="ostar ${i < res.stars ? 'on' : ''}" style="--i:${i}"><path d="${star(20, 21, 17, 5, 0.46)}"/></svg>`).join('');
   const lines = VERDICT[res.stars];
-  $('#orderVerdict', dlg).textContent = `“${lines[cur.serial % lines.length]}”`;
-  $('#orderDetail', dlg).textContent = `Overgrowth removed: ${Math.round(res.removed * 100)}% · Shape kept: ${Math.round(res.kept * 100)}%`;
+  $('#orderVerdict', dlg).textContent = t('“{q}”', { q: t(lines[cur.serial % lines.length]) });
+  $('#orderDetail', dlg).textContent = t('Overgrowth removed: {a}% · Shape kept: {b}%', { a: Math.round(res.removed * 100), b: Math.round(res.kept * 100) });
   if (res.stars >= 2) opts.celebrate?.(stageEl);
-  try { await opts.save(res.score, res.stars); } catch (e) { $('#orderDetail', dlg).textContent += ' · could not save: ' + e.message; }
+  try { await opts.save(res.score, res.stars); } catch (e) { $('#orderDetail', dlg).textContent += ' · ' + t('Could not save: {msg}', { msg: e.message }); }
 }

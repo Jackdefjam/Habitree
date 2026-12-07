@@ -3,6 +3,7 @@
 
 import { wildOf, WILD_MAX, WILD_EVERY, currentStart, stageInfo } from './game.js';
 import { renderBonsai } from './bonsai.js';
+import { t, tn } from './i18n.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const TOOL_FOR = { shoot: 'shears', sucker: 'shears', weed: 'tweezers', deadleaf: 'tweezers' };
@@ -84,12 +85,12 @@ export function openCare(h) {
   total = wild.length;
   pending.clear();
   const info = stageInfo(now - currentStart(h));
-  $('#careTitle', dlg).textContent = `Tend “${h.name}”`;
+  $('#careTitle', dlg).textContent = t('Tend “{name}”', { name: h.name });
   stage.innerHTML = renderBonsai(h.id, info.index, h.palette, { wild, title: h.name, style: h.style }) + '<svg class="care-trail"><polyline points=""/></svg>';
   // start with the tool that is needed most
   const kinds = [...stage.querySelectorAll('.wild')].map((g) => TOOL_FOR[g.dataset.kind]);
   setTool(kinds.filter((t) => t === 'tweezers').length > kinds.length / 2 ? 'tweezers' : 'shears');
-  $('#careTip', dlg).textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  $('#careTip', dlg).textContent = t(TIPS[Math.floor(Math.random() * TIPS.length)]);
   $('#careTip', dlg).classList.remove('warn');
   update();
   if (!dlg.open) dlg.showModal();
@@ -98,22 +99,22 @@ export function openCare(h) {
 function update() {
   const n = left.size;
   const tidy = Math.round(100 * (1 - n / WILD_MAX));
-  $('#careTidy', dlg).textContent = `${tidy}% groomed`;
+  $('#careTidy', dlg).textContent = t('{n}% groomed', { n: tidy });
   $('#careBar', dlg).style.width = tidy + '%';
   const counts = { shoot: 0, sucker: 0, weed: 0, deadleaf: 0 };
   stage.querySelectorAll('.wild:not(.snipped)').forEach((g) => counts[g.dataset.kind]++);
   $('#careCounts', dlg).innerHTML = [
     ['shoot', 'stray shoots'], ['sucker', 'suckers'], ['deadleaf', 'dead leaves'], ['weed', 'weeds'],
-  ].map(([k, l]) => `<li class="${counts[k] ? '' : 'done'}"><b>${counts[k]}</b> ${l}<span>${TOOL_FOR[k] === 'shears' ? 'shears' : 'tweezers'}</span></li>`).join('');
+  ].map(([k, l]) => `<li class="${counts[k] ? '' : 'done'}"><b>${counts[k]}</b> ${t(l)}<span>${TOOL_FOR[k] === 'shears' ? t('shears') : t('tweezers')}</span></li>`).join('');
   const sub = $('#careSub', dlg);
-  if (n) sub.textContent = `${n} spot${n === 1 ? '' : 's'} to tidy up`;
+  if (n) sub.textContent = tn(n, '{n} spot to tidy up', '{n} spots to tidy up');
   else {
     const now = Date.now();
     const care = habit.care || {};
     const since = total ? now : Math.max(new Date(care.since || 0).getTime(), currentStart(habit));
     const nextIn = Math.max(0, since + (Math.floor((now - since) / WILD_EVERY) + 1) * WILD_EVERY - now);
     const h = Math.floor(nextIn / 3600e3), m = Math.floor((nextIn % 3600e3) / 60000);
-    sub.textContent = `Nothing to trim. New growth in about ${h ? `${h} h ` : ''}${m} min.`;
+    sub.textContent = t('Nothing to trim. New growth in about {time}.', { time: h ? t('{h} h {m} min', { h, m }) : t('{n} min', { n: m }) });
   }
   stage.classList.toggle('groomed', n === 0);
 }
@@ -125,7 +126,7 @@ function probe(x, y) {
   const kind = g.dataset.kind;
   if (TOOL_FOR[kind] !== tool) {
     const tip = $('#careTip', dlg);
-    tip.textContent = WRONG[tool];
+    tip.textContent = t(WRONG[tool]);
     tip.classList.remove('warn'); void tip.offsetWidth; tip.classList.add('warn');
     g.classList.remove('nope'); void g.getBoundingClientRect(); g.classList.add('nope');
     return;
@@ -140,7 +141,7 @@ function probe(x, y) {
   flushTimer = setTimeout(flush, 600);
   if (!left.size && total) {
     $('#careTip', dlg).classList.remove('warn');
-    $('#careTip', dlg).textContent = 'Beautifully groomed. Your tree looks like it just left the master’s workshop.';
+    $('#careTip', dlg).textContent = t('Beautifully groomed. Your tree looks like it just left the master’s workshop.');
     opts.celebrate?.(stage);
   }
 }

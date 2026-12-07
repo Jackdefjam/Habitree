@@ -5,6 +5,7 @@ import { renderItem } from './items.js';
 import { renderBonsai, getSeason } from './bonsai.js';
 import { sceneSVG, sceneThumb } from './scenes.js';
 import { f, smooth } from './paper.js';
+import { t, durShort } from './i18n.js';
 
 const Y0 = 0.42, Y1 = 0.97;            // usable ground (fractions of the scene height)
 const TREE_W = 16;                     // tree width in % at the front
@@ -81,7 +82,7 @@ export function initGarden(container, options) {
   root.innerHTML = `
     <div class="g-bar">
       <p class="g-hint"></p>
-      <button class="pill" id="gEdit">Arrange garden</button>
+      <button class="pill" id="gEdit">${t('Arrange garden')}</button>
     </div>
     <div class="g-frame">
       <div class="g-scroll">
@@ -92,17 +93,17 @@ export function initGarden(container, options) {
           <div class="g-fxwrap"></div>
           <div class="g-tags"></div>
           <div class="g-tools" hidden>
-            <button data-act="flip" title="Mirror">⇋ Flip</button>
-            <button data-act="remove" title="Put back into the collection">Put away</button>
+            <button data-act="flip" title="${t('Mirror')}">${t('⇋ Flip')}</button>
+            <button data-act="remove" title="${t('Put back into the collection')}">${t('Put away')}</button>
           </div>
-          <div class="g-empty" hidden><p>Your garden is waiting for its first tree.</p><button class="primary" data-plant>+ Plant a tree</button></div>
+          <div class="g-empty" hidden><p>${t('Your garden is waiting for its first tree.')}</p><button class="primary" data-plant>${t('+ Plant a tree')}</button></div>
         </div>
       </div>
     </div>
     <div class="g-inv" hidden>
-      <div class="g-inv-head"><b>Horizon</b><span class="g-scene-sub"></span></div>
+      <div class="g-inv-head"><b>${t('Horizon')}</b><span class="g-scene-sub"></span></div>
       <div class="g-scenes"></div>
-      <div class="g-inv-head" style="margin-top:18px"><b>Your collection</b><span class="g-inv-sub"></span></div>
+      <div class="g-inv-head" style="margin-top:18px"><b>${t('Your collection')}</b><span class="g-inv-sub"></span></div>
       <div class="g-inv-grid"></div>
     </div>`;
   scroller = root.querySelector('.g-scroll');
@@ -167,7 +168,7 @@ export function setEditing(on) {
   drawing = null;
   root.classList.toggle('editing', on);
   root.classList.remove('drawing');
-  editBtn.textContent = on ? 'Done' : 'Arrange garden';
+  editBtn.textContent = on ? t('Done') : t('Arrange garden');
   editBtn.classList.toggle('primary', on);
   inv.hidden = !on;
   if (!on) select(null);
@@ -232,7 +233,7 @@ export function updateGarden(state) {
     const key = 'i:' + it.id;
     keep.add(key);
     let el = els.get(key);
-    if (!el) { el = make('item', key, (ITEMS[it.type]?.w || 6) * ITEM_SCALE); el.querySelector('.g-art').innerHTML = renderItem(it.type); el.title = ITEMS[it.type]?.name || ''; }
+    if (!el) { el = make('item', key, (ITEMS[it.type]?.w || 6) * ITEM_SCALE); el.querySelector('.g-art').innerHTML = renderItem(it.type); el.title = ITEMS[it.type] ? t(ITEMS[it.type].name) : ''; }
     if (!(drag && drag.el === el)) { el._obj = it; place(el); }
   }
   for (const [key, el] of els) if (!keep.has(key)) { el.remove(); el._tag?.remove(); els.delete(key); if (selected === key) select(null); }
@@ -244,12 +245,7 @@ export function updateGarden(state) {
   updateHint();
 }
 
-function shortStreak(ms) {
-  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
-  if (d >= 1) return `${d}d ${h % 24}h`;
-  if (h >= 1) return `${h}h ${m % 60}m`;
-  return `${m}m`;
-}
+const shortStreak = (ms) => durShort(ms);
 
 export function tick(now) {
   if (!st) return;
@@ -425,11 +421,11 @@ export const itemArt = (k) => (k === 'stream' ? STREAM_ART : renderItem(k));
 function renderInventory() {
   if (!st) return;
   const scenes = unlockedScenes(st.achievements);
-  inv.querySelector('.g-scene-sub').textContent = `${scenes.size} of ${Object.keys(SCENES).length} unlocked`;
+  inv.querySelector('.g-scene-sub').textContent = t('{n} of {m} unlocked', { n: scenes.size, m: Object.keys(SCENES).length });
   inv.querySelector('.g-scenes').innerHTML = Object.entries(SCENES).map(([k, sc]) => {
     const ok = scenes.has(k), a = ok ? null : achievementFor(k);
-    return `<button class="scene-tile ${ok ? '' : 'locked'} ${st.garden.scene === k ? 'on' : ''}" data-scene="${k}" ${ok ? '' : 'disabled'} title="${ok ? esc(sc.name) : `Unlock with “${esc(a?.name || '')}”`}">
-      ${sceneThumb(k)}<span class="inv-name">${esc(sc.name)}</span><span class="inv-sub">${ok ? (st.garden.scene === k ? 'active' : '&nbsp;') : esc(a?.name || '')}</span></button>`;
+    return `<button class="scene-tile ${ok ? '' : 'locked'} ${st.garden.scene === k ? 'on' : ''}" data-scene="${k}" ${ok ? '' : 'disabled'} title="${esc(ok ? t(sc.name) : t('Unlock with “{ach}”', { ach: t(a?.name || '') }))}">
+      ${sceneThumb(k)}<span class="inv-name">${esc(t(sc.name))}</span><span class="inv-sub">${ok ? (st.garden.scene === k ? t('active') : '&nbsp;') : esc(t(a?.name || ''))}</span></button>`;
   }).join('');
   inv.querySelectorAll('.scene-tile:not(.locked)').forEach((b) => b.onclick = () => setScene(b.dataset.scene));
 
@@ -440,16 +436,16 @@ function renderInventory() {
   placed.stream = st.garden.streams.length;
   const keys = Object.keys(ITEMS);
   const sorted = [...keys.filter((k) => have.has(k)), ...keys.filter((k) => !have.has(k))];
-  inv.querySelector('.g-inv-sub').textContent = `${have.size} of ${keys.length} unlocked · tap to place, drag to move`;
+  inv.querySelector('.g-inv-sub').textContent = t('{n} of {m} unlocked · tap to place, drag to move', { n: have.size, m: keys.length });
   inv.querySelector('.g-inv-grid').innerHTML = sorted.map((k) => {
     const ok = have.has(k);
     const a = ok ? null : achievementFor(k);
     const tool = ITEMS[k].tool;
-    return `<button class="inv-tile ${ok ? '' : 'locked'}" data-type="${k}" ${ok ? '' : 'disabled'} title="${ok ? (tool ? 'Draw a stream into the sand' : `Place ${esc(ITEMS[k].name)}`) : `Unlock with “${esc(a?.name || '')}”`}">
+    return `<button class="inv-tile ${ok ? '' : 'locked'}" data-type="${k}" ${ok ? '' : 'disabled'} title="${esc(ok ? (tool ? t('Draw a stream into the sand') : t('Place {item}', { item: t(ITEMS[k].name) })) : t('Unlock with “{ach}”', { ach: t(a?.name || '') }))}">
       <span class="inv-art">${itemArt(k)}</span>
-      <span class="inv-name">${esc(ITEMS[k].name)}${tool ? ' · draw' : ''}</span>
-      <span class="inv-sub">${ok ? (placed[k] ? `${placed[k]} placed` : '&nbsp;') : esc(a?.name || '')}</span>
-      ${ok && !seen.includes(k) ? '<i class="badge">new</i>' : ''}
+      <span class="inv-name">${esc(t(ITEMS[k].name))}${tool ? ' · ' + t('draw') : ''}</span>
+      <span class="inv-sub">${ok ? (placed[k] ? t('{n} placed', { n: placed[k] }) : '&nbsp;') : esc(t(a?.name || ''))}</span>
+      ${ok && !seen.includes(k) ? `<i class="badge">${t('new')}</i>` : ''}
     </button>`;
   }).join('');
   inv.querySelectorAll('.inv-tile:not(.locked)').forEach((b) => b.onclick = () => addItem(b.dataset.type));
@@ -457,8 +453,8 @@ function renderInventory() {
 
 function updateHint() {
   if (!st) return;
-  if (drawing) hint.textContent = 'Draw the stream: drag across the sand. Esc cancels.';
-  else if (editing) hint.textContent = 'Drag trees and decorations. Tap a stream to remove it. Things further back look smaller.';
+  if (drawing) hint.textContent = t('Draw the stream: drag across the sand. Esc cancels.');
+  else if (editing) hint.textContent = t('Drag trees and decorations. Tap a stream to remove it. Things further back look smaller.');
   else if (!st.habits.length) hint.textContent = '';
-  else hint.textContent = 'Tap a tree to see its story.';
+  else hint.textContent = t('Tap a tree to see its story.');
 }

@@ -4,6 +4,7 @@
 
 import { stageInfo, currentStart, streaksOf, potTierFor, POT_NAMES, cleanStyle, styleIsNatural, MAX_STAGE, PALETTES } from './game.js';
 import { renderBonsai, naturalOf } from './bonsai.js';
+import { t, tn, locale } from './i18n.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13,6 +14,7 @@ const TIPS = {
   grow: 'Tap a leaf pad to let it grow fuller.',
   wire: 'Hold a branch and drag it up or down – the wire keeps it in place as the tree grows.',
 };
+const tr = (k, v) => t(k, v); // `t` is shadowed by loop variables below
 const POT_COLORS = ['#cda476', '#cd774f', '#64625c', '#47669c', '#a9c7b1', '#3b352f'];
 
 let dlg, stage, opts, h = null, style, savedJSON = '', undo = [], redo = [], tool = 'prune', preview = 20;
@@ -84,10 +86,10 @@ export function openStudio(habit) {
   preview = Math.max(cur, 12);
   const best = stageInfo(Math.max(...streaksOf(habit, now).map((s) => s.dur))).index;
   h._maxPot = potTierFor(best);
-  $('#studioTitle', dlg).textContent = `Shape “${habit.name}”`;
+  $('#studioTitle', dlg).textContent = t('Shape “{name}”', { name: habit.name });
   $('#studioSub', dlg).textContent = cur < 9
-    ? 'Your tree is still a seedling – you can already plan its future shape.'
-    : 'Prune, trim and wire. Your tree keeps your design as it grows.';
+    ? t('Your tree is still a seedling – you can already plan its future shape.')
+    : t('Prune, trim and wire. Your tree keeps your design as it grows.');
   const slider = $('#studioPreview', dlg);
   slider.min = 9; slider.max = MAX_STAGE; slider.value = preview;
   slider.dataset.now = cur;
@@ -100,7 +102,7 @@ function setTool(t) {
   tool = t;
   dlg.querySelectorAll('[data-stool]').forEach((b) => b.classList.toggle('on', b.dataset.stool === t));
   stage.dataset.tool = t;
-  $('#studioTip', dlg).textContent = TIPS[t];
+  $('#studioTip', dlg).textContent = tr(TIPS[t]);
 }
 
 function commit(next) {
@@ -116,7 +118,7 @@ function render() {
   if (!h) return;
   const cur = +$('#studioPreview', dlg).dataset.now;
   stage.innerHTML = renderBonsai(h.id, preview, h.palette, { style, title: h.name, season: undefined });
-  $('#studioStageNo', dlg).textContent = preview === cur ? `${preview} · today` : preview > cur ? `${preview} · in the future` : `${preview}`;
+  $('#studioStageNo', dlg).textContent = preview === cur ? t('{n} · today', { n: preview }) : preview > cur ? t('{n} · in the future', { n: preview }) : `${preview}`;
   const sl = $('#studioSliders', dlg);
   const nat = naturalOf(h.id);
   sl.querySelector('[name=lean]').value = Math.round((style.lean ?? nat.lean) * 100);
@@ -124,23 +126,23 @@ function render() {
   sl.querySelector('[name=height]').value = Math.round((style.height ?? 1) * 100);
   for (const k of ['lean', 'move', 'height']) sl.querySelector(`[data-natural=${k}]`).hidden = style[k] === null;
   // pots the tree has already earned
-  $('#studioPots', dlg).innerHTML = `<button class="pot-chip ${style.pot === null ? 'on' : ''}" data-pot="auto"><i style="background:linear-gradient(135deg,#cda476,#47669c)"></i>Grows with the tree</button>` +
+  $('#studioPots', dlg).innerHTML = `<button class="pot-chip ${style.pot === null ? 'on' : ''}" data-pot="auto"><i style="background:linear-gradient(135deg,#cda476,#47669c)"></i>${t('Grows with the tree')}</button>` +
     POT_NAMES.map((n, t) => {
       const ok = t <= h._maxPot;
-      return `<button class="pot-chip ${style.pot === t ? 'on' : ''}" data-pot="${t}" ${ok ? '' : 'disabled'} title="${ok ? n : 'Reached at a later stage'}"><i style="background:${POT_COLORS[t]}"></i>${esc(n)}</button>`;
+      return `<button class="pot-chip ${style.pot === t ? 'on' : ''}" data-pot="${t}" ${ok ? '' : 'disabled'} title="${esc(ok ? tr(n) : tr('Reached at a later stage'))}"><i style="background:${POT_COLORS[t]}"></i>${esc(tr(n))}</button>`;
     }).join('');
   $('#studioPots', dlg).querySelectorAll('[data-pot]:not([disabled])').forEach((b) => b.onclick = () => commit({ ...style, pot: b.dataset.pot === 'auto' ? null : +b.dataset.pot }));
   // earlier saved versions
   const hist = (h.styleHistory || []).slice(-6).reverse();
   $('#studioHistory', dlg).innerHTML = hist.length
-    ? `<span class="studio-label">Earlier versions · tap to restore</span><div class="hist">${hist.map((v, i) =>
-      `<button class="hist-item" data-hist="${i}" title="Saved ${new Date(v.at).toLocaleString()}">${renderBonsai(h.id, preview, h.palette, { style: v.style, backdrop: false })}<small>${new Date(v.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small></button>`).join('')}</div>`
+    ? `<span class="studio-label">${t('Earlier versions · tap to restore')}</span><div class="hist">${hist.map((v, i) =>
+      `<button class="hist-item" data-hist="${i}" title="${esc(t('Saved {date}', { date: new Date(v.at).toLocaleString(locale()) }))}">${renderBonsai(h.id, preview, h.palette, { style: v.style, backdrop: false })}<small>${new Date(v.at).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}</small></button>`).join('')}</div>`
     : '';
   $('#studioHistory', dlg).querySelectorAll('[data-hist]').forEach((b) => b.onclick = () => commit(hist[+b.dataset.hist].style));
   // summary + buttons
   const n = style.cut.length, p = Object.keys(style.pad).length, w = Object.keys(style.wire).length;
-  $('#studioSummary', dlg).textContent = styleIsNatural(style) ? 'Natural growth – nothing changed yet.'
-    : [n && `${n} pruned`, p && `${p} pad${p === 1 ? '' : 's'} shaped`, w && `${w} wired`, style.lean !== null && 'trunk lean', style.move !== null && 'movement', style.height !== null && 'height', style.pot !== null && POT_NAMES[style.pot]]
+  $('#studioSummary', dlg).textContent = styleIsNatural(style) ? t('Natural growth – nothing changed yet.')
+    : [n && t('{n} pruned', { n }), p && tn(p, '{n} pad shaped', '{n} pads shaped'), w && t('{n} wired', { n: w }), style.lean !== null && t('trunk lean'), style.move !== null && t('movement'), style.height !== null && t('height'), style.pot !== null && t(POT_NAMES[style.pot])]
       .filter(Boolean).join(' · ');
   $('#studioUndo', dlg).disabled = !undo.length;
   $('#studioRedo', dlg).disabled = !redo.length;
@@ -166,7 +168,7 @@ function onDown(e) {
   stage.setPointerCapture(e.pointerId);
   const part = partAt(e.clientX, e.clientY);
   if (tool === 'wire') {
-    if (!part || part === 'apex') { $('#studioTip', dlg).textContent = 'Hold one of the side branches – the crown stays upright.'; return; }
+    if (!part || part === 'apex') { $('#studioTip', dlg).textContent = t('Hold one of the side branches – the crown stays upright.'); return; }
     const id = part.replace(/f\d$/, '');
     wiring = { id, y0: e.clientY, a0: style.wire[id] || 0, before: snap() };
     stage.classList.add('wiring');
@@ -238,13 +240,13 @@ async function save() {
     savedJSON = snap();
     dlg.close();
   } catch (e) {
-    $('#studioTip', dlg).textContent = 'Could not save: ' + e.message;
+    $('#studioTip', dlg).textContent = t('Could not save: {msg}', { msg: e.message });
     $('#studioSave', dlg).disabled = false;
   }
 }
 
 function tryClose() {
-  if (dirty() && !confirm('Discard your changes? The tree keeps its last saved shape.')) return;
+  if (dirty() && !confirm(t('Discard your changes? The tree keeps its last saved shape.'))) return;
   dlg.close();
 }
 

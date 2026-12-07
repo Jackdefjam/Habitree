@@ -8,8 +8,9 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   ITEMS, SCENES, PALETTES, MAX_STAGE, newlyUnlocked, unlockedItems, unlockedPalettes, unlockedScenes, wildOf, currentStart, stageInfo,
-  ACHIEVEMENTS, SHAPES, ordersOf, takeOrder, orderAt, cleanStyle, styleIsNatural, potTierFor, streaksOf,
+  ACHIEVEMENTS, SHAPES, ordersOf, takeOrder, orderAt, cleanStyle, styleIsNatural, potTierFor, streaksOf, achText,
 } from './public/game.js';
+import { tl, pickLang, acceptLang, durShort, locale, LANGS } from './public/i18n.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = parseInt(process.env.PORT || '6620', 10);
@@ -19,6 +20,10 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const PASSWORD = process.env.APP_PASSWORD || '';
 const MAX_ITEMS = 150, MAX_STREAMS = 12;
 const WIDGET_KEY = process.env.WIDGET_KEY || '';
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const KEEP_DAILY = 14, KEEP_RESTORE = 5;
+const SEASON_OPTS = ['auto', 'spring', 'summer', 'autumn', 'winter', 'off'];
+const LANG_OPTS = ['auto', ...Object.keys(LANGS)];
 
 // ---------- storage ----------
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -44,6 +49,11 @@ function load() {
     }
     db = {};
   }
+  return normalize(db);
+}
+
+// fills in everything a garden needs (also used for restored backups)
+function normalize(db) {
   db.version = 2;
   db.secret ||= crypto.randomBytes(32).toString('hex');
   db.habits ||= [];
@@ -61,6 +71,7 @@ function load() {
   db.stats.orderQueue ||= { since: new Date().toISOString(), done: 0 };
   db.settings ||= {};
   db.settings.season ||= 'auto';
+  db.settings.lang ||= 'auto';
   db.settings.ntfy = {
     enabled: !!process.env.NTFY_TOPIC, url: process.env.NTFY_URL || 'https://ntfy.sh', topic: process.env.NTFY_TOPIC || '',
     token: process.env.NTFY_TOKEN || '', appUrl: process.env.APP_URL || '',
@@ -74,6 +85,7 @@ function load() {
 let db = load();
 
 function save() {
+  dailySnapshot();
   const tmp = DATA_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
   fs.renameSync(tmp, DATA_FILE);
@@ -84,14 +96,164 @@ function refresh() {
   const fresh = newlyUnlocked(db, Date.now());
   if (Object.keys(fresh).length) { Object.assign(db.achievements, fresh); save(); }
 }
-refresh();
-save();
-
 function publicSettings() {
   const { token, ...ntfy } = db.settings.ntfy;
-  return { season: db.settings.season, ntfy: { ...ntfy, tokenSet: !!token }, notifyError: (db.notify && db.notify.error) || null };
+  return { season: db.settings.season, lang: db.settings.lang, ntfy: { ...ntfy, tokenSet: !!token }, notifyError: (db.notify && db.notify.error) || null };
+}
+
+// ---------- language ----------
+// notifications and the dashboard widget use the chosen language; "auto" follows the browser that was used last
+const serverLang = () => pickLang(db.settings.lang, [db.settings.seenLang || 'en']);
+function noteBrowserLang(req) {
+  const l = pickLang('auto', acceptLang(req.headers['accept-language']));
+  if (db.settings.seenLang !== l) { db.settings.seenLang = l; save(); }
+}
+
+// ---------- backups ----------
+// A day's first change first copies the garden as it was – one snapshot per day, kept for two weeks.
+// Every restore keeps a snapshot of what it replaces, so a restore can be undone.
+const SNAP_RE = /^garden-(\d{4}-\d{2}-\d{2})(-before-restore-\d{6})?\.json$/;
+function today() { return new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ || undefined }).format(new Date()); }
+let snapDay = null;
+function dailySnapshot() {
+  const day = today();
+  if (snapDay === day) return;
+  const file = path.join(BACKUP_DIR, `garden-${day}.json`);
+  try {
+    if (!fs.existsSync(DATA_FILE)) return; // a brand-new garden: nothing to keep yet
+    snapDay = day;
+    if (fs.existsSync(file)) return;
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    fs.copyFileSync(DATA_FILE, file);
+    pruneSnapshots();
+  } catch (e) { console.error('snapshot:', e.message); }
+}
+function restoreSnapshot() {
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: process.env.TZ || undefined }).format(new Date()).replace(/:/g, '');
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  fs.writeFileSync(path.join(BACKUP_DIR, `garden-${today()}-before-restore-${time}.json`), JSON.stringify(db, null, 2));
+  pruneSnapshots();
+}
+function snapshotFiles() {
+  let names = [];
+  try { names = fs.readdirSync(BACKUP_DIR).filter((n) => SNAP_RE.test(n)); } catch { return []; }
+  return names.map((name) => ({ name, mtime: fs.statSync(path.join(BACKUP_DIR, name)).mtimeMs, kind: name.includes('-before-restore-') ? 'restore' : 'daily' }))
+    .sort((a, b) => b.mtime - a.mtime);
+}
+function pruneSnapshots() {
+  const all = snapshotFiles();
+  for (const [kind, keep] of [['daily', KEEP_DAILY], ['restore', KEEP_RESTORE]]) {
+    all.filter((s) => s.kind === kind).slice(keep).forEach((s) => fs.rmSync(path.join(BACKUP_DIR, s.name), { force: true }));
+  }
+}
+const countsOf = (d) => ({
+  trees: d.habits.length,
+  slips: d.habits.reduce((a, h) => a + h.relapses.length, 0),
+  achievements: Object.keys(d.achievements).length,
+  items: d.garden.items.length,
+});
+
+// what leaves the server: everything except the session secret, the ntfy token and internal bookkeeping
+function exportOf(d, exportedAt = new Date().toISOString()) {
+  const { token, ...ntfy } = d.settings.ntfy || {};
+  const { seenLang, ...settings } = d.settings;
+  return { app: 'habitree', format: 1, exportedAt, habits: d.habits, garden: d.garden, achievements: d.achievements, stats: d.stats, settings: { ...settings, ntfy } };
+}
+
+const ID_RE = /^[\w-]{1,64}$/;
+const isoOf = (v) => { if (v === undefined || v === null || v === '') return null; const d = new Date(v); return isNaN(d) ? null : d.toISOString(); };
+const intIn = (v, a, b, d = a) => { const n = Math.round(Number(v)); return isFinite(n) ? Math.max(a, Math.min(b, n)) : d; };
+const plus = (v) => { const n = Number(v); return isFinite(n) && n > 0 ? Math.min(n, 1e6) : 0; };
+
+// a backup file (or a plain garden.json) → clean garden data; throws a readable message if it is not usable
+function importOf(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.habits)) throw new Error('this is not a Habitree backup');
+  if (raw.app !== undefined && raw.app !== 'habitree') throw new Error('this is not a Habitree backup');
+  if (Number(raw.format) > 1) throw new Error('this backup comes from a newer Habitree – please update first');
+  const ids = new Set();
+  const habits = raw.habits.slice(0, 300).map((h) => {
+    if (!h || typeof h !== 'object') throw new Error('this is not a Habitree backup');
+    const name = String(h.name ?? '').trim().slice(0, 60);
+    if (!name) throw new Error('a tree in the backup has no name');
+    let startedAt = isoOf(h.startedAt);
+    if (!startedAt) throw new Error('a tree in the backup has an invalid start date');
+    const rids = new Set();
+    const relapses = (Array.isArray(h.relapses) ? h.relapses : []).slice(0, 10000).map((x) => {
+      const at = x && isoOf(x.at);
+      if (!at) return null;
+      const id = typeof x.id === 'string' && ID_RE.test(x.id) && !rids.has(x.id) ? x.id : crypto.randomUUID();
+      rids.add(id);
+      const tags = [...new Set((Array.isArray(x.tags) ? x.tags : []).map((t) => String(t).trim().slice(0, 24)).filter(Boolean))].slice(0, 8);
+      return { id, at, note: String(x.note || '').slice(0, 280), ...(tags.length ? { tags } : {}) };
+    }).filter(Boolean).sort((a, b) => new Date(a.at) - new Date(b.at));
+    if (relapses.length && relapses[0].at < startedAt) startedAt = relapses[0].at;
+    const id = typeof h.id === 'string' && ID_RE.test(h.id) && !ids.has(h.id) ? h.id : crypto.randomUUID();
+    ids.add(id);
+    const out = {
+      id, createdAt: isoOf(h.createdAt) || startedAt, relapses, name,
+      palette: PALETTES[h.palette] ? h.palette : 'moss', startedAt,
+      costPerDay: plus(h.costPerDay), minutesPerDay: plus(h.minutesPerDay), reason: String(h.reason || '').slice(0, 280),
+    };
+    if (h.care && typeof h.care === 'object' && isoOf(h.care.since)) {
+      out.care = { since: isoOf(h.care.since), cut: [...new Set((Array.isArray(h.care.cut) ? h.care.cut : []).map(Number).filter((k) => Number.isInteger(k) && k >= 0 && k < 64))] };
+    }
+    const style = cleanStyle(h.style);
+    const bestStage = stageInfo(Math.max(...streaksOf(out, Date.now()).map((x) => x.dur))).index;
+    if (style.pot !== null && style.pot > potTierFor(bestStage)) style.pot = null; // pots are earned, as in the studio
+    if (!styleIsNatural(style)) out.style = style;
+    if (isoOf(h.styleAt)) out.styleAt = isoOf(h.styleAt);
+    const hist = (Array.isArray(h.styleHistory) ? h.styleHistory : [])
+      .map((v) => (v && isoOf(v.at) ? { at: isoOf(v.at), style: cleanStyle(v.style) } : null))
+      .filter((v) => v && !styleIsNatural(v.style)).slice(-12);
+    if (hist.length) out.styleHistory = hist;
+    return out;
+  });
+  const achievements = {};
+  for (const a of ACHIEVEMENTS) { const at = raw.achievements && isoOf(raw.achievements[a.id]); if (at) achievements[a.id] = at; }
+  const s = raw.stats && typeof raw.stats === 'object' ? raw.stats : {};
+  const orders = (Array.isArray(s.orders) ? s.orders : [])
+    .map((o) => (o && SHAPES[o.shape] && isoOf(o.at) ? { shape: o.shape, visitor: String(o.visitor || '').slice(0, 20), score: intIn(o.score, 0, 100), stars: intIn(o.stars, 0, 3), at: isoOf(o.at) } : null))
+    .filter(Boolean).slice(-300);
+  const stats = {
+    trims: intIn(s.trims, 0, 1e8),
+    careDays: [...new Set((Array.isArray(s.careDays) ? s.careDays : []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().slice(-400),
+    orders,
+    orderCount: Math.max(orders.length, intIn(s.orderCount, 0, 1e6)),
+    orderQueue: s.orderQueue && isoOf(s.orderQueue.since) ? { since: isoOf(s.orderQueue.since), done: intIn(s.orderQueue.done, 0, 1000) } : { since: new Date().toISOString(), done: 0 },
+  };
+  const garden = cleanGarden(raw.garden && typeof raw.garden === 'object' ? raw.garden : {}, achievements, habits);
+  // settings come back too – except the ntfy token, which never leaves the server
+  const rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {}, rn = rs.ntfy && typeof rs.ntfy === 'object' ? rs.ntfy : {};
+  const ntfy = { ...db.settings.ntfy };
+  for (const k of ['enabled', 'care', 'stages', 'achievements', 'orders', 'discreet']) if (typeof rn[k] === 'boolean') ntfy[k] = rn[k];
+  if (typeof rn.url === 'string' && /^https?:\/\/\S+$/i.test(rn.url)) ntfy.url = rn.url.slice(0, 200);
+  if (typeof rn.appUrl === 'string' && (!rn.appUrl || /^https?:\/\/\S+$/i.test(rn.appUrl))) ntfy.appUrl = rn.appUrl.slice(0, 200);
+  if (typeof rn.topic === 'string' && (!rn.topic || /^[A-Za-z0-9_-]{1,64}$/.test(rn.topic))) ntfy.topic = rn.topic;
+  if (rn.careAt !== undefined) ntfy.careAt = intIn(rn.careAt, 1, 9, 3);
+  if (rn.minStage !== undefined) ntfy.minStage = intIn(rn.minStage, 0, MAX_STAGE, 9);
+  if (rn.quietFrom !== undefined) ntfy.quietFrom = intIn(rn.quietFrom, 0, 23, 22);
+  if (rn.quietTo !== undefined) ntfy.quietTo = intIn(rn.quietTo, 0, 23, 8);
+  const settings = {
+    season: SEASON_OPTS.includes(rs.season) ? rs.season : db.settings.season,
+    lang: LANG_OPTS.includes(rs.lang) ? rs.lang : db.settings.lang,
+    seenLang: db.settings.seenLang,
+    ntfy,
+  };
+  return { habits, garden, achievements, stats, settings, exportedAt: isoOf(raw.exportedAt) };
+}
+
+function applyRestore(data) {
+  restoreSnapshot(); // what is about to be replaced
+  const { exportedAt, ...rest } = data;
+  db = normalize({ ...rest, secret: db.secret, notify: null });
+  snapshotNotify(); // the phone should not hear old news again
+  refresh();
+  save();
 }
 const state = () => ({ habits: db.habits, garden: db.garden, achievements: db.achievements, stats: db.stats, settings: publicSettings(), now: new Date().toISOString() });
+
+refresh();
+save();
 
 // ---------- helpers ----------
 const MIME = {
@@ -104,6 +266,15 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
+function sendJSONFile(res, data, filename) {
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${filename.replace(/[^\w.-]/g, '_')}"`,
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify(data, null, 2));
+}
+
 function send(res, status, body, headers = {}) {
   const isObj = body !== null && typeof body === 'object' && !Buffer.isBuffer(body);
   res.writeHead(status, {
@@ -114,12 +285,12 @@ function send(res, status, body, headers = {}) {
   res.end(isObj ? JSON.stringify(body) : body);
 }
 
-function readBody(req) {
+function readBody(req, max = 1e6) {
   return new Promise((resolve, reject) => {
     let data = '';
     req.on('data', (c) => {
       data += c;
-      if (data.length > 1e6) { reject(new Error('too large')); req.destroy(); }
+      if (data.length > max) { reject(new Error('too large')); req.destroy(); }
     });
     req.on('end', () => {
       if (!data) return resolve({});
@@ -162,8 +333,8 @@ function cleanHabit(input, existing = {}) {
   };
 }
 
-function cleanGarden(input) {
-  const allowed = unlockedItems(db.achievements);
+function cleanGarden(input, achievements = db.achievements, habits = db.habits) {
+  const allowed = unlockedItems(achievements);
   const items = [];
   for (const it of Array.isArray(input.items) ? input.items : []) {
     if (items.length >= MAX_ITEMS) break;
@@ -173,7 +344,7 @@ function cleanGarden(input) {
     items.push({ id: String(it.id || crypto.randomUUID()).slice(0, 40), type: it.type, x, y, flip: !!it.flip });
   }
   const trees = {};
-  for (const h of db.habits) {
+  for (const h of habits) {
     const p = input.trees && input.trees[h.id];
     if (!p) continue;
     const x = within(p.x, 0, 1), y = within(p.y, 0.38, 1);
@@ -191,7 +362,7 @@ function cleanGarden(input) {
       if (pts.length >= 2) streams.push({ id: String(st.id || crypto.randomUUID()).slice(0, 40), pts });
     }
   }
-  const scene = unlockedScenes(db.achievements).has(input.scene) ? input.scene : (db.garden.scene || 'dawn');
+  const scene = unlockedScenes(achievements).has(input.scene) ? input.scene : ((db && db.garden && db.garden.scene) || 'dawn');
   return { items, trees, streams, scene };
 }
 
@@ -218,10 +389,11 @@ function snapshotNotify() {
   db.notify = { habits, ach: Object.keys(db.achievements), orderWaiting: ordersOf(db.stats, now).waiting, error: null };
 }
 
-function rewardName(a) {
-  if (a.reward.item) return `New for your garden: ${ITEMS[a.reward.item].name}`;
-  if (a.reward.scene) return `New horizon: ${SCENES[a.reward.scene].name}`;
-  return `New leaf colour: ${PALETTES[a.reward.palette].name}`;
+function rewardName(a, L) {
+  const T = (k, v) => tl(L, k, v);
+  if (a.reward.item) return T('New for your garden: {name}', { name: T(ITEMS[a.reward.item].name) });
+  if (a.reward.scene) return T('New horizon: {name}', { name: T(SCENES[a.reward.scene].name) });
+  return T('New leaf colour: {name}', { name: T(PALETTES[a.reward.palette].name) });
 }
 
 async function ntfySend(cfg, msgs) {
@@ -249,37 +421,38 @@ async function notifyTick() {
   if (!db.notify) { snapshotNotify(); save(); return; }
   const N = db.notify, msgs = [];
   const before = JSON.stringify(N);
+  const L = serverLang(), T = (k, v) => tl(L, k, v);
   for (const h of db.habits) {
     const n = (N.habits[h.id] ||= {});
     const ms = now - currentStart(h), st = stageInfo(ms);
-    const who = cfg.discreet ? 'A tree' : `“${h.name}”`;
+    const who = cfg.discreet ? T('A tree') : T('“{q}”', { q: h.name });
     if (n.stage === undefined || st.index < n.stage) n.stage = st.index;
     else if (st.index > n.stage) {
       n.stage = st.index;
-      if (cfg.stages && st.index >= cfg.minStage) msgs.push({ title: `${who} grew to stage ${st.index}`, message: `${st.name} · ${fmtDuration(ms)} strong. Keep going!`, tags: ['seedling'] });
+      if (cfg.stages && st.index >= cfg.minStage) msgs.push({ title: T('{who} grew to stage {n}', { who, n: st.index }), message: T('{stage} · {time} strong. Keep going!', { stage: T(st.name), time: durShort(ms, L) }), tags: ['seedling'] });
     }
     const wild = wildOf(h, now).length;
     if (wild >= cfg.careAt && n.careCycle !== careCycle(h)) {
       n.careCycle = careCycle(h);
-      if (cfg.care) msgs.push({ title: `${who} needs some care`, message: `${wild} spots to trim or pluck – a few snips and it looks great again.`, tags: ['scissors'] });
+      if (cfg.care) msgs.push({ title: T('{who} needs some care', { who }), message: T('{n} spots to trim or pluck – a few snips and it looks great again.', { n: wild }), tags: ['scissors'] });
     }
   }
   for (const id of Object.keys(N.habits)) if (!db.habits.some((h) => h.id === id)) delete N.habits[id];
   for (const a of ACHIEVEMENTS) {
     if (!db.achievements[a.id] || N.ach.includes(a.id)) continue;
     N.ach.push(a.id);
-    if (cfg.achievements) msgs.push({ title: `Achievement unlocked: ${a.name}`, message: rewardName(a), tags: ['trophy'] });
+    if (cfg.achievements) msgs.push({ title: T('Achievement unlocked: {name}', { name: achText(a, T).name }), message: rewardName(a, L), tags: ['trophy'] });
   }
   const o = ordersOf(db.stats, now);
   if (o.waiting > (N.orderWaiting || 0) && cfg.orders) {
     const { shape, visitor } = orderAt(o.serial);
-    msgs.push({ title: 'A visitor is waiting at your workbench', message: `${visitor.name} would like a bush shaped like a ${SHAPES[shape].name.toLowerCase()}.`, tags: ['scissors', 'herb'] });
+    msgs.push({ title: T('A visitor is waiting at your workbench'), message: T('{visitor} would like a bush shaped like {a_shape}.', { visitor: T(visitor.name), a_shape: T(SHAPES[shape].a), shape: T(SHAPES[shape].name) }), tags: ['scissors', 'herb'] });
   }
   N.orderWaiting = o.waiting;
   if (msgs.length) {
     notifying = true;
     const batch = msgs.length > 3
-      ? [{ title: 'News from your garden', message: msgs.map((m) => '• ' + m.title).join('\n'), tags: ['seedling'] }] : msgs;
+      ? [{ title: T('News from your garden'), message: msgs.map((m) => '• ' + m.title).join('\n'), tags: ['seedling'] }] : msgs;
     try { await ntfySend(cfg, batch); N.error = null; }
     catch (e) { N.error = `${new Date().toISOString()} ${e.message}`; console.error('ntfy:', e.message); }
     finally { notifying = false; }
@@ -289,17 +462,11 @@ async function notifyTick() {
 setTimeout(() => notifyTick().catch((e) => console.error(e)), 15_000);
 setInterval(() => notifyTick().catch((e) => console.error(e)), 60_000);
 
-const localDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: process.env.TZ || undefined }).format(new Date());
+const localDay = today;
 
-function fmtDuration(ms) {
-  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
-  if (d >= 1) return `${d}d ${h % 24}h`;
-  if (h >= 1) return `${h}h ${m % 60}m`;
-  return `${m}m`;
-}
-
-// small summary for dashboards such as Homepage (customapi widget)
-function widget() {
+// small summary for dashboards such as Homepage (customapi widget); ?lang=de|en picks the language,
+// ?discreet=1 leaves out every habit name (a start page is often seen by others in the household)
+function widget(L = serverLang(), discreet = false) {
   const now = Date.now();
   const rows = db.habits.map((h) => ({ h, ms: now - currentStart(h), wild: wildOf(h, now).length }));
   const best = rows.reduce((a, r) => (!a || r.ms > a.ms ? r : a), null);
@@ -307,15 +474,15 @@ function widget() {
   const cur = process.env.CURRENCY || 'EUR';
   return {
     trees: rows.length,
-    longest: best ? fmtDuration(best.ms) : '–',
-    longestName: best ? best.h.name : '',
+    longest: best ? durShort(best.ms, L) : '–',
+    longestName: best && !discreet ? best.h.name : '',
     longestDays: best ? Math.floor(best.ms / 86400000) : 0,
     topStage: best ? `${stageInfo(best.ms).index}/${MAX_STAGE}` : '–',
     needCare: rows.filter((r) => r.wild >= 3).length,
     achievements: `${Object.keys(db.achievements).length}/${ACHIEVEMENTS.length}`,
-    kept: new Intl.NumberFormat('de-DE', { style: 'currency', currency: cur }).format(kept),
+    kept: new Intl.NumberFormat(locale(L) || 'en-US', { style: 'currency', currency: cur }).format(kept),
     keptValue: Math.round(kept * 100) / 100,
-    habits: rows.map((r) => ({ name: r.h.name, streak: fmtDuration(r.ms), days: Math.floor(r.ms / 86400000), stage: stageInfo(r.ms).index, wild: r.wild })),
+    habits: rows.map((r) => ({ ...(discreet ? {} : { name: r.h.name }), streak: durShort(r.ms, L), days: Math.floor(r.ms / 86400000), stage: stageInfo(r.ms).index, stageName: tl(L, stageInfo(r.ms).name), wild: r.wild })),
   };
 }
 
@@ -349,13 +516,15 @@ async function api(req, res, parts) {
     });
   }
   if (parts[0] === 'session') {
-    return send(res, 200, { authRequired: !!PASSWORD, authed: authed(req), currency: process.env.CURRENCY || 'EUR' });
+    return send(res, 200, { authRequired: !!PASSWORD, authed: authed(req), currency: process.env.CURRENCY || 'EUR', lang: db.settings.lang });
   }
   if (parts[0] === 'widget' && method === 'GET') {
     const key = new URL(req.url, 'http://x').searchParams.get('key') || req.headers['x-widget-key'] || '';
     const keyOk = WIDGET_KEY && key.length === WIDGET_KEY.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(WIDGET_KEY));
     if (PASSWORD && !keyOk && !authed(req)) return send(res, 401, { error: 'set WIDGET_KEY and pass it as ?key=' });
-    return send(res, 200, widget(), { 'Access-Control-Allow-Origin': '*' });
+    const sp = new URL(req.url, 'http://x').searchParams, q = sp.get('lang');
+    const discreet = ['1', 'true', 'yes'].includes(String(sp.get('discreet')).toLowerCase());
+    return send(res, 200, widget(q ? pickLang(q, [serverLang()]) : serverLang(), discreet), { 'Access-Control-Allow-Origin': '*' });
   }
   if (!authed(req)) return send(res, 401, { error: 'unauthorized' });
 
@@ -363,11 +532,42 @@ async function api(req, res, parts) {
     return send(res, 200, { ok: true }, { 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0` });
   }
 
-  if (parts[0] === 'state' && method === 'GET') { refresh(); return send(res, 200, state()); }
+  if (parts[0] === 'state' && method === 'GET') { noteBrowserLang(req); refresh(); return send(res, 200, state()); }
+
+  // ---------- backup: download, restore (with a dry run first), automatic snapshots ----------
+  if (parts[0] === 'backup' && method === 'GET') {
+    return sendJSONFile(res, exportOf(db), `habitree-backup-${today()}.json`);
+  }
+  if (parts[0] === 'restore' && method === 'POST') {
+    const data = importOf(await readBody(req, 25e6));
+    if (new URL(req.url, 'http://x').searchParams.get('dry')) return send(res, 200, { exportedAt: data.exportedAt, ...countsOf(data) });
+    applyRestore(data);
+    return send(res, 200, state());
+  }
+  if (parts[0] === 'backups') {
+    const snaps = snapshotFiles();
+    if (!parts[1] && method === 'GET') {
+      const snapshots = snaps.map((s) => {
+        try { return { name: s.name, kind: s.kind, at: new Date(s.mtime).toISOString(), ...countsOf(importOf(JSON.parse(fs.readFileSync(path.join(BACKUP_DIR, s.name), 'utf8')))) }; }
+        catch { return null; }
+      }).filter(Boolean);
+      return send(res, 200, { snapshots });
+    }
+    const snap = snaps.find((s) => s.name === parts[1]);
+    if (!snap || !SNAP_RE.test(parts[1])) return send(res, 404, { error: 'snapshot not found' });
+    const data = importOf(JSON.parse(fs.readFileSync(path.join(BACKUP_DIR, snap.name), 'utf8')));
+    if (!parts[2] && method === 'GET') {
+      const { exportedAt, ...d } = data;
+      return sendJSONFile(res, exportOf(d, new Date(snap.mtime).toISOString()), 'habitree-' + snap.name);
+    }
+    if (parts[2] === 'restore' && method === 'POST') { applyRestore(data); return send(res, 200, state()); }
+    return send(res, 405, { error: 'method not allowed' });
+  }
 
   if (parts[0] === 'settings' && method === 'PUT') {
     const b = await readBody(req), S = db.settings, n = S.ntfy;
-    if (b.season !== undefined) S.season = ['auto', 'spring', 'summer', 'autumn', 'winter', 'off'].includes(b.season) ? b.season : 'auto';
+    if (b.season !== undefined) S.season = SEASON_OPTS.includes(b.season) ? b.season : 'auto';
+    if (b.lang !== undefined) S.lang = LANG_OPTS.includes(b.lang) ? b.lang : 'auto';
     if (b.ntfy && typeof b.ntfy === 'object') {
       const x = b.ntfy, wasOn = n.enabled && n.topic;
       const url = (v) => { v = String(v || '').trim(); if (v && !/^https?:\/\/[^\s]+$/i.test(v)) throw new Error('please enter an address starting with http:// or https://'); return v.slice(0, 200); };
@@ -397,7 +597,7 @@ async function api(req, res, parts) {
     const cfg = db.settings.ntfy;
     if (!cfg.topic) throw new Error('please choose a topic first');
     try {
-      await ntfySend(cfg, [{ title: 'Habitree', message: 'Notifications work. Your garden will let you know when it needs you.', tags: ['seedling'] }]);
+      await ntfySend(cfg, [{ title: 'Habitree', message: tl(serverLang(), 'Notifications work. Your garden will let you know when it needs you.'), tags: ['seedling'] }]);
     } catch (e) { throw new Error('could not reach ntfy: ' + e.message); }
     return send(res, 200, { ok: true });
   }

@@ -1,0 +1,49 @@
+# Lesezeichen – https://gethomepage.dev/configs/bookmarks/
+# Aufbau: Gruppe → Name → Liste mit href (Adresse) und icon (Symbol-Name oder abbr: zwei Buchstaben).
+# Tausche gern alles gegen deine eigenen Seiten aus.
+
+- Projekte:
+    - Habitree:
+        - icon: github.png
+          href: https://github.com/Jackdefjam/Habitree
+          description: Code und Anleitung
+    - discbox:
+        - icon: github.png
+          href: https://github.com/Jackdefjam/discbox
+          description: Code und Anleitung
+    - Homepage-Doku:
+        - icon: homepage.png
+          href: https://gethomepage.dev
+          description: So passt du diese Seite an
+
+- Schule:
+    - Bildungsportal NRW:
+        - abbr: SM
+          href: https://www.schulministerium.nrw/
+          description: Schulministerium
+    - BASS:
+        - abbr: §
+          href: https://bass.schule.nrw/
+          description: Schulvorschriften
+    - Bildungspläne:
+        - abbr: BK
+          href: https://www.berufsbildung.nrw.de/
+          description: Berufskolleg
+    - Bildungsplan PAO:
+        - abbr: PL
+          href: https://www.berufsbildung.nrw.de/cms/upload/_lehrplaene/b/gesundheit_erziehung_soziales/bfsb_ges-erz-soz_bereichsspez.pdf
+          description: BFS B (PDF)
+
+- Hilfe:
+    - UGOS Download Center:
+        - icon: ugreen.png
+          href: https://nas.ugreen.com/pages/downloads
+          description: Firmware, Apps, Handbücher
+    - ntfy:
+        - icon: ntfy.png
+          href: https://docs.ntfy.sh/
+          description: Handy-Benachrichtigungen
+    - Dashboard Icons:
+        - abbr: ★
+          href: https://dashboardicons.com/
+          description: Symbole für neue Apps
