@@ -1,8 +1,9 @@
 # 盆栽 Habitree – a papercraft habit garden
 
-A self-hosted tracker for the habits you want to let go of. Every habit is a paper bonsai
-that grows in real time for as long as you stay away from it. A slip makes the leaves fall
-and the tree starts again as a seed – your best streak, achievements and garden stay.
+A self-hosted tracker for the habits you want to let go of – and the good ones you want to
+build. Every habit you quit is a paper bonsai that grows in real time for as long as you stay
+away from it. A slip makes the leaves fall and the tree starts again as a seed – your best
+streak, achievements and garden stay. Every good habit is a plant you water with a daily check.
 
 ## What's inside
 
@@ -15,12 +16,49 @@ blossoms → deadwood → a paper crane → golden leaves. The pot is upgraded f
 **Garden** – a cut-paper diorama with all your trees. Tap *Arrange garden* to drag trees
 and decorations around (further back = smaller), flip them, or put them away.
 
-**37 achievements** in seven groups (streaks, garden, care, resilience, time, money kept, mastery).
-Each one unlocks something: 26 garden decorations (stone lantern, red bridge, pagoda, torii,
-koi pond, tea house, moon gate, lucky cat, paper crane, karikomi shrubs, display stand …),
-streams, five horizons or one of
-three extra leaf colours.
+**42 achievements** in eight groups (streaks, growing, garden, care, resilience, time, money
+kept, mastery). Each one unlocks something: more than 30 garden decorations (stone lantern, red
+bridge, pagoda, torii, koi pond, tea house, moon gate, lucky cat, paper crane, watering can,
+iris bed, bird house, daruma …), streams, five horizons or one of four extra leaf colours.
 Achievements are permanent – a slip never takes them away.
+
+**Good habits** – you don't only let go, you also build something: training, reading, early to
+bed … *+ Plant → Grow* gives the habit its own plant – a moss ball (kokedama), bamboo or a lotus
+in a water bowl. Each daily check waters it (*Water it – done today*, with a forgotten day
+added afterwards in one tap) and it grows through 14 stages by the number of checks, up to
+flowers and blossoms. Goals can be *every day* or *a few times a week*; the streak counts days
+or weeks in a row. A plant never dies – left without water it only looks a little dry. Plants
+stand on the shelf and in the garden next to your trees, have their own story with a calendar,
+and can remind you on your phone at a chosen hour (only if it is not done yet).
+
+![A good habit: the moss ball](docs/good.jpg)
+
+**Calendar** – a month view of every day: clean days, slips, which good habits were done,
+achievements. Tap a day to see what happened (slip times and triggers, the day of each streak,
+new stages, care, visitor orders); filter by one tree or plant.
+
+![Calendar](docs/calendar.jpg)
+
+**Year in review** – from December to the end of January a ribbon invites you to look back
+(any time under *Insights*): pages to leaf through with your longest streak, money kept and
+time reclaimed, slips and the quietest month, the whole year day by day, checks, achievements
+and care – and a **time-lapse** of a tree growing from seed to today, with every shaping you
+gave it and the seasons it went through. The time-lapse can be saved as a video (it shows the
+tree, the stages and the dates, no names).
+
+![Year in review](docs/review.jpg)
+
+**New Year** – between 24 December and 7 January the collection holds seasonal decorations:
+kadomatsu, kagami mochi, wish plaques (ema) and a lantern string. They are packed away after
+the 7th and come back next year; on New Year's Eve from 6 pm until the end of 1 January paper
+fireworks rise over the horizon.
+
+![New Year's Eve in the garden](docs/newyear.jpg)
+
+**Garden sounds** – quiet wind with gusts, a wind chime the gusts set ringing, a brook when the
+garden has water, the knock of the shishi-odoshi if you placed one, birds by day in spring and
+summer, crickets on summer nights. Made live in the browser (no audio files), off by default,
+switched on per device with the speaker button; volume under ⚙ Settings.
 
 **Workbench** – all trees stand on a wooden shelf; tap one and it hops onto the workbench,
 where care, story and “I slipped” are one tap away. Swipe or use ← → to switch trees, and tap
@@ -59,8 +97,8 @@ English are understood. You see your most common triggers, weekdays and times of
 your streaks are getting longer, and a tip for your biggest trigger.
 
 **Phone reminders** – via [ntfy](https://ntfy.sh): when a tree needs care, reaches a new
-stage, an achievement unlocks or a visitor arrives. Quiet hours, and a discreet mode that
-never shows habit names (on by default).
+stage, an achievement unlocks, a visitor arrives or a good habit is still open at its reminder
+hour. Quiet hours, and a discreet mode that never shows habit names (on by default).
 
 **English and German** – the whole app, including achievements, the tree's little chats,
 insights and phone reminders, in English or German. It follows the browser by default; pick a
@@ -80,6 +118,7 @@ leaf pads (ramification), like a real bonsai being developed over the years.
 
 Also: live timers, countdown to the next stage, growth path preview, slip log with notes,
 streak history, money kept / time reclaimed, optional password, installable on the phone.
+The backup includes good habits and their checks.
 
 No dependencies, no database, no external requests: Node + one JSON file.
 
@@ -172,7 +211,8 @@ Setup steps (in German) are in [`homepage/README.md`](homepage/README.md).
 ![Start page](docs/homepage.jpg)
 
 Habitree's part of it is a small JSON endpoint, `GET /api/widget`: trees, longest streak,
-top stage, trees that need care, achievements and money kept.
+top stage, trees that need care, achievements, money kept, and how many good-habit plants
+were watered today (`plantsDone`, e.g. `2/3`).
 
 - `?lang=de` or `?lang=en` – language of the durations and stage names
 - `?discreet=1` – leaves out every habit name (a start page is often seen by others)
@@ -195,6 +235,8 @@ top stage, trees that need care, achievements and money kept.
               label: Longest streak
             - field: needCare
               label: Need care
+            - field: plantsDone
+              label: Watered today
             - field: achievements
               label: Achievements
 ```
@@ -225,6 +267,10 @@ If you want to reach it from outside your home network, put it behind a VPN
 server.js            API + static server (built-in Node modules only)
 public/game.js       rules shared by server and browser: stages, achievements, items
 public/bonsai.js     procedural papercraft bonsai (33 stages, 5 pots)
+public/plants.js     plants for good habits (moss ball, bamboo, lotus – 14 stages)
+public/calendar.js   month calendar and day details
+public/review.js     year in review and the time-lapse (with video export)
+public/sound.js      garden sounds (Web Audio, generated live)
 public/items.js      papercraft garden decorations
 public/paper.js      cut-paper drawing helpers
 public/garden.js     garden diorama + arrange mode
@@ -240,6 +286,7 @@ homepage/            ready-made Homepage start page for the NAS
 ```
 
 API: `GET /api/state`, `POST /api/habits`, `PUT/DELETE /api/habits/:id`,
+`POST /api/good`, `PUT/DELETE /api/good/:id`, `POST /api/good/:id/check` (`{ day, done }`),
 `POST /api/habits/:id/relapses`, `DELETE /api/habits/:id/relapses/:rid`, `PUT /api/garden`,
 `PUT /api/habits/:id/style`, `POST /api/habits/:id/care`, `POST /api/orders`, `PUT /api/settings`,
 `GET /api/backup`, `POST /api/restore` (`?dry=1` only checks the file), `GET /api/backups`,

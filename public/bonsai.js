@@ -127,7 +127,7 @@ function pot(tier) {
 
 // ---------- backdrop for cards ----------
 // drawn relative to the (zoomed) view box so it always fills the frame
-function backdrop(pal, x0, y0, w) {
+export function backdrop(pal, x0, y0, w) {
   const X = (u) => f(x0 + u * w), Y = (v) => f(y0 + v * w);
   return `<g class="bd">
     <circle cx="100" cy="${Y(0.43)}" r="${f(w * 0.31)}" fill="${pal.light}" opacity=".34" filter="url(#pc)"/>

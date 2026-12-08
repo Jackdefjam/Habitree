@@ -1,11 +1,12 @@
 // The garden: a paper diorama where all trees live and decorations, streams and horizons can be arranged.
 
-import { ITEMS, SCENES, stageInfo, currentStart, unlockedItems, unlockedScenes, achievementFor, wildOf } from './game.js';
+import { ITEMS, SCENES, stageInfo, currentStart, unlockedItems, unlockedScenes, achievementFor, wildOf, goodStats, dayKey, eventActive, isEventItem, fireworksNow } from './game.js';
+import { renderPlant } from './plants.js';
 import { renderItem } from './items.js';
 import { renderBonsai, getSeason } from './bonsai.js';
 import { sceneSVG, sceneThumb } from './scenes.js';
 import { f, smooth } from './paper.js';
-import { t, durShort } from './i18n.js';
+import { t, durShort, U } from './i18n.js';
 
 const Y0 = 0.42, Y1 = 0.97;            // usable ground (fractions of the scene height)
 const TREE_W = 16;                     // tree width in % at the front
@@ -22,6 +23,7 @@ let st = null;
 let editing = false, selected = null, drag = null, saveTimer = null, centered = false;
 let drawing = null;       // null | { pts: [] } while a stream is being drawn
 let sceneShown = null;
+let evShown;              // seasonal event the garden was last drawn for
 const els = new Map();    // key -> element
 
 const seenItems = () => { try { return JSON.parse(localStorage.getItem('bonsai.seenItems')) || null; } catch { return null; } };
@@ -67,12 +69,13 @@ function renderWater() {
 }
 
 function renderScene() {
-  const id = (st && st.garden.scene) || 'dawn', season = getSeason();
-  if (sceneShown === id + ':' + season) return;
-  const { bg, fx } = sceneSVG(id, season);
+  const id = (st && st.garden.scene) || 'dawn', season = getSeason(), fw = fireworksNow();
+  const key = `${id}:${season}:${fw}`;
+  if (sceneShown === key) return;
+  const { bg, fx } = sceneSVG(id, season, { fireworks: fw });
   bgWrap.innerHTML = bg;
   fxWrap.innerHTML = fx;
-  sceneShown = id + ':' + season;
+  sceneShown = key;
 }
 
 // ---------- setup ----------
@@ -182,6 +185,21 @@ function treeDefault(i, n) {
   const x = 0.16 + (0.68 * (i + 0.5)) / Math.max(1, n);
   return { x, y: i % 2 ? 0.64 : 0.8 };
 }
+// the open spot furthest from everything already standing (for new trees and plants in an arranged garden)
+function freeSpot(taken) {
+  let best = null, bestD = -Infinity;
+  for (let gy = 0; gy < 6; gy++) for (let gx = 0; gx < 13; gx++) {
+    const x = 0.08 + gx * 0.07, y = 0.6 + gy * 0.06;
+    let d = Infinity;
+    for (const p of taken) {
+      const dy = (y - p.y) * 9; // < 0: behind it, where a tall tree in front would hide the plant
+      d = Math.min(d, Math.hypot((p.x - x) * 16, dy < 0 ? dy * 0.45 : dy * 1.3));
+    }
+    d += y * 0.4; // slightly prefer the front rows
+    if (d > bestD) { bestD = d; best = { x, y }; }
+  }
+  return best;
+}
 
 function make(kind, key, w) {
   const el = document.createElement('div');
@@ -216,12 +234,22 @@ export function updateGarden(state) {
   st.garden.streams ||= [];
   st.garden.scene ||= 'dawn';
   const keep = new Set();
-  st.habits.forEach((h, i) => {
+  const growing = [...st.habits, ...(st.good || [])];
+  // trees keep their old default row; plants without a place look for an open spot
+  const spots = {};
+  st.habits.forEach((h, i) => { spots[h.id] = st.garden.trees[h.id] || treeDefault(i, st.habits.length); });
+  const taken = [...Object.values(spots), ...(st.good || []).map((g) => st.garden.trees[g.id]).filter(Boolean), ...st.garden.items.map((it) => ({ x: it.x, y: it.y }))];
+  (st.good || []).forEach((g, i) => {
+    if (st.garden.trees[g.id]) return;
+    spots[g.id] = taken.length ? freeSpot(taken) : treeDefault(i, st.good.length);
+    taken.push(spots[g.id]);
+  });
+  growing.forEach((h, i) => {
     const key = 't:' + h.id;
     keep.add(key);
-    const el = els.get(key) || make('tree', key, TREE_W);
+    const el = els.get(key) || make('tree', key, Array.isArray(h.checks) ? TREE_W * 0.8 : TREE_W);
     if (!(drag && drag.el === el)) {
-      const p = st.garden.trees[h.id] || treeDefault(i, st.habits.length);
+      const p = st.garden.trees[h.id] || spots[h.id];
       el._obj = { habitId: h.id, x: p.x, y: p.y, flip: !!p.flip };
       place(el);
     }
@@ -229,7 +257,10 @@ export function updateGarden(state) {
     el._tag.querySelector('b').textContent = h.name;
     el._key = '';
   });
+  const ev = eventActive();
+  evShown = ev;
   for (const it of st.garden.items) {
+    if (isEventItem(it.type) && ITEMS[it.type].event !== ev) continue; // packed away until the next season
     const key = 'i:' + it.id;
     keep.add(key);
     let el = els.get(key);
@@ -237,7 +268,7 @@ export function updateGarden(state) {
     if (!(drag && drag.el === el)) { el._obj = it; place(el); }
   }
   for (const [key, el] of els) if (!keep.has(key)) { el.remove(); el._tag?.remove(); els.delete(key); if (selected === key) select(null); }
-  root.querySelector('.g-empty').hidden = st.habits.length > 0;
+  root.querySelector('.g-empty').hidden = growing.length > 0;
   renderScene();
   renderWater();
   tick(Date.now());
@@ -249,6 +280,21 @@ const shortStreak = (ms) => durShort(ms);
 
 export function tick(now) {
   if (!st) return;
+  renderScene(); // fireworks start at 18:00 on New Year's Eve
+  if (eventActive() !== evShown && !drag) { updateGarden(st); return; } // seasonal decorations come out or are packed away
+  const today = dayKey(new Date(now));
+  for (const g of st.good || []) {
+    const el = els.get('t:' + g.id);
+    if (!el) continue;
+    const s = goodStats(g, today);
+    const key = `g:${s.grow.index}:${g.plant}:${s.fresh}:${s.doneToday}:${getSeason()}`;
+    if (el._key !== key && !el._busy) {
+      el.querySelector('.g-art').innerHTML = renderPlant(g.id, g.plant, s.grow.index, { backdrop: false, fresh: s.fresh, watered: s.doneToday });
+      el._key = key;
+    }
+    const txt = (s.unit === 'week' ? `${s.periodDone}/${s.target}` : `${s.streak}${U('d')}`) + (s.doneToday || s.met ? ' ✓' : ' 💧');
+    if (el._t !== txt) { el._tag.querySelector('span').textContent = txt; el._t = txt; }
+  }
   for (const h of st.habits) {
     const el = els.get('t:' + h.id);
     if (!el) continue;
@@ -435,17 +481,19 @@ function renderInventory() {
   for (const it of st.garden.items) placed[it.type] = (placed[it.type] || 0) + 1;
   placed.stream = st.garden.streams.length;
   const keys = Object.keys(ITEMS);
-  const sorted = [...keys.filter((k) => have.has(k)), ...keys.filter((k) => !have.has(k))];
+  const seasonal = (k) => have.has(k) && ITEMS[k].event;
+  const sorted = [...keys.filter(seasonal), ...keys.filter((k) => have.has(k) && !seasonal(k)), ...keys.filter((k) => !have.has(k))];
   inv.querySelector('.g-inv-sub').textContent = t('{n} of {m} unlocked · tap to place, drag to move', { n: have.size, m: keys.length });
   inv.querySelector('.g-inv-grid').innerHTML = sorted.map((k) => {
     const ok = have.has(k);
     const a = ok ? null : achievementFor(k);
-    const tool = ITEMS[k].tool;
-    return `<button class="inv-tile ${ok ? '' : 'locked'}" data-type="${k}" ${ok ? '' : 'disabled'} title="${esc(ok ? (tool ? t('Draw a stream into the sand') : t('Place {item}', { item: t(ITEMS[k].name) })) : t('Unlock with “{ach}”', { ach: t(a?.name || '') }))}">
+    const tool = ITEMS[k].tool, ev = ITEMS[k].event;
+    const lockedText = ok ? '' : ev ? t('Only between 24 December and 7 January') : t('Unlock with “{ach}”', { ach: t(a?.name || '') });
+    return `<button class="inv-tile ${ok ? '' : 'locked'} ${ev ? 'seasonal' : ''}" data-type="${k}" ${ok ? '' : 'disabled'} title="${esc(ok ? (tool ? t('Draw a stream into the sand') : t('Place {item}', { item: t(ITEMS[k].name) })) : lockedText)}">
       <span class="inv-art">${itemArt(k)}</span>
       <span class="inv-name">${esc(t(ITEMS[k].name))}${tool ? ' · ' + t('draw') : ''}</span>
-      <span class="inv-sub">${ok ? (placed[k] ? t('{n} placed', { n: placed[k] }) : '&nbsp;') : esc(t(a?.name || ''))}</span>
-      ${ok && !seen.includes(k) ? `<i class="badge">${t('new')}</i>` : ''}
+      <span class="inv-sub">${ok ? (placed[k] ? t('{n} placed', { n: placed[k] }) : ev ? t('until 7 January') : '&nbsp;') : esc(ev ? t('New Year') : t(a?.name || ''))}</span>
+      ${ok && ev ? `<i class="badge ev">${t('New Year')}</i>` : ok && !seen.includes(k) ? `<i class="badge">${t('new')}</i>` : ''}
     </button>`;
   }).join('');
   inv.querySelectorAll('.inv-tile:not(.locked)').forEach((b) => b.onclick = () => addItem(b.dataset.type));
@@ -455,6 +503,6 @@ function updateHint() {
   if (!st) return;
   if (drawing) hint.textContent = t('Draw the stream: drag across the sand. Esc cancels.');
   else if (editing) hint.textContent = t('Drag trees and decorations. Tap a stream to remove it. Things further back look smaller.');
-  else if (!st.habits.length) hint.textContent = '';
+  else if (!st.habits.length && !(st.good || []).length) hint.textContent = '';
   else hint.textContent = t('Tap a tree to see its story.');
 }

@@ -65,6 +65,7 @@ export const PALETTES = {
   wisteria: { name: 'Wisteria', dark: '#5e4b88', mid: '#8771b2', light: '#bba9da', accent: '#f6f0fc', locked: true },
   frost:    { name: 'Frost',    dark: '#4b6f80', mid: '#7ea2b1', light: '#c5dbe3', accent: '#ffffff', locked: true },
   aurum:    { name: 'Aurum',    dark: '#97711f', mid: '#c9992d', light: '#edca5c', accent: '#fff4c8', locked: true },
+  jade:     { name: 'Jade',     dark: '#2f6b5c', mid: '#4f9180', light: '#8cc2b0', accent: '#f2fbf6', locked: true },
 };
 
 // ---------- garden items ----------
@@ -202,7 +203,102 @@ export const ITEMS = {
   stream:    { name: 'Stream', w: 0, tool: true }, // drawn, not placed
   karikomi:  { name: 'Karikomi shrubs', w: 10 },
   stand:     { name: 'Display stand', w: 6 },
+  // rewards for good habits
+  wateringcan: { name: 'Watering can', w: 5 },
+  flowerbed: { name: 'Iris bed', w: 10 },
+  birdhouse: { name: 'Bird house', w: 5 },
+  daruma:    { name: 'Daruma', w: 4.2 },
+  // New Year: only between Christmas and 7 January (see EVENTS)
+  kadomatsu: { name: 'Kadomatsu', w: 5.5, event: 'newyear' },
+  kagami:    { name: 'Kagami mochi', w: 4.2, event: 'newyear' },
+  ema:       { name: 'Wish plaques', w: 7, event: 'newyear' },
+  lanterns:  { name: 'Lantern string', w: 14, event: 'newyear' },
 };
+
+// ---------- seasonal events ----------
+// from / to: [month, day], both inclusive, local time; the window may cross the new year
+export const EVENTS = {
+  newyear: { name: 'New Year', from: [12, 24], to: [1, 7] },
+};
+export function eventActive(date = new Date()) {
+  const md = (date.getMonth() + 1) * 100 + date.getDate();
+  for (const [k, e] of Object.entries(EVENTS)) {
+    const a = e.from[0] * 100 + e.from[1], b = e.to[0] * 100 + e.to[1];
+    if (a <= b ? md >= a && md <= b : md >= a || md <= b) return k;
+  }
+  return null;
+}
+// fireworks over the horizon from New Year's Eve 18:00 until the end of 1 January
+export function fireworksNow(date = new Date()) {
+  const m = date.getMonth() + 1, d = date.getDate();
+  return (m === 12 && d === 31 && date.getHours() >= 18) || (m === 1 && d === 1);
+}
+export const isEventItem = (type) => !!(ITEMS[type] && ITEMS[type].event);
+
+// ---------- good habits: a plant grows with every check ----------
+export const PLANTS = {
+  moss:   { name: 'Moss ball' },
+  bamboo: { name: 'Bamboo' },
+  lotus:  { name: 'Lotus' },
+};
+// stages by the number of checks
+export const GROW = [
+  { at: 0, name: 'Sown' }, { at: 1, name: 'Sprout' }, { at: 3, name: 'First leaf' }, { at: 5, name: 'Young shoots' },
+  { at: 7, name: 'On its way' }, { at: 10, name: 'Lush' }, { at: 14, name: 'Sturdy' }, { at: 21, name: 'Flourishing' },
+  { at: 30, name: 'Thriving' }, { at: 45, name: 'Abundant' }, { at: 60, name: 'Splendid' }, { at: 90, name: 'Radiant' },
+  { at: 150, name: 'Majestic' }, { at: 250, name: 'Timeless' },
+];
+export const MAX_GROW = GROW.length - 1;
+export function growInfo(checks) {
+  let index = 0;
+  while (index < MAX_GROW && checks >= GROW[index + 1].at) index++;
+  const cur = GROW[index], next = GROW[index + 1] || null;
+  return { index, name: cur.name, next, progress: next ? (checks - cur.at) / (next.at - cur.at) : 1, remaining: next ? next.at - checks : 0 };
+}
+
+// local calendar days as 'YYYY-MM-DD'
+const pad2 = (n) => String(n).padStart(2, '0');
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+export const parseDay = (k) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));
+export const addDays = (k, n) => { const d = parseDay(k); d.setDate(d.getDate() + n); return dayKey(d); };
+export const weekOf = (k) => { const d = parseDay(k); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d); }; // Monday
+export const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// streaks count days (daily goal) or weeks (n times a week) in a row; the running day/week only counts once it is done
+export function goodStats(g, today = dayKey()) {
+  const checks = [...new Set(g.checks || [])].sort();
+  const set = new Set(checks);
+  const total = checks.length, last = checks[checks.length - 1] || null;
+  const since = last ? Math.round((parseDay(today) - parseDay(last)) / DAY) : null;
+  const weekly = g.per === 'week';
+  const target = weekly ? Math.max(1, Math.min(7, g.times || 1)) : 1;
+  const week = weekOf(today);
+  const inWeek = (w) => checks.filter((k) => k >= w && k <= addDays(w, 6)).length;
+  let streak = 0, best = 0, periodDone, met;
+  if (weekly) {
+    periodDone = inWeek(week);
+    met = periodDone >= target;
+    for (let w = met ? week : addDays(week, -7); inWeek(w) >= target; w = addDays(w, -7)) streak++;
+    const weeks = [...new Set(checks.map(weekOf))].sort();
+    let run = 0, prev = null;
+    for (const w of weeks) {
+      if (inWeek(w) < target) { run = 0; prev = null; continue; }
+      run = prev && addDays(prev, 7) === w ? run + 1 : 1;
+      prev = w; best = Math.max(best, run);
+    }
+  } else {
+    periodDone = set.has(today) ? 1 : 0;
+    met = !!periodDone;
+    for (let d = met ? today : addDays(today, -1); set.has(d); d = addDays(d, -1)) streak++;
+    let run = 0, prev = null;
+    for (const k of checks) { run = prev && addDays(prev, 1) === k ? run + 1 : 1; prev = k; best = Math.max(best, run); }
+  }
+  // how fresh the plant looks: watered recently = lush, long ago = a little dry (it never dies)
+  const fresh = since === null ? 1 : weekly
+    ? (met || since <= 2 ? 1 : since <= 4 ? 0.85 : since <= 7 ? 0.6 : since <= 10 ? 0.45 : 0.3)
+    : (since <= 0 ? 1 : since === 1 ? 0.9 : since === 2 ? 0.65 : since === 3 ? 0.45 : 0.3);
+  return { total, streak, best: Math.max(best, streak), unit: weekly ? 'week' : 'day', doneToday: set.has(today), periodDone, target, met, last, since, fresh, grow: growInfo(total) };
+}
 
 // ---------- streak helpers ----------
 const ts = (d) => new Date(d).getTime();
@@ -251,11 +347,15 @@ export function context(state, now) {
     perfectOrders: ((state.stats && state.stats.orders) || []).filter((o) => o.stars >= 3).length,
     careDays: ((state.stats && state.stats.careDays) || []).length,
     tidyAll: hs.length >= 2 && hs.every((x) => stageInfo(x.cur.dur).index >= 12 && wildOf(x.h, now).length === 0),
+    good: (state.good || []).length,
+    checks: (state.good || []).reduce((a, g) => a + (g.checks || []).length, 0),
+    goodBest: (state.good || []).reduce((m, g) => Math.max(m, goodStats(g, dayKey(new Date(now))).best), 0),
+    eventItems: ((state.garden && state.garden.items) || []).filter((it) => isEventItem(it.type)).length,
   };
 }
 
 // ---------- achievements ----------
-export const CATS = ['Streaks', 'Garden', 'Care', 'Resilience', 'Time', 'Kept', 'Mastery'];
+export const CATS = ['Streaks', 'Growing', 'Garden', 'Care', 'Resilience', 'Time', 'Kept', 'Mastery'];
 
 // desc may contain {span}; translate it with achText() below
 const streak = (id, name, T, span, item) => ({
@@ -282,6 +382,15 @@ export const ACHIEVEMENTS = [
   streak('3months', 'A season', 90 * DAY, 'three months', 'bridge'),
   streak('6months', 'Half a year', 180 * DAY, 'six months', 'pagoda'),
   streak('year', 'Ancient one', 365 * DAY, 'a whole year', 'torii'),
+
+  { id: 'sprout', cat: 'Growing', name: 'First drop', desc: 'Check off a good habit for the first time', reward: { item: 'wateringcan' }, unit: 'count',
+    check: (c) => ({ value: c.checks, target: 1 }) },
+  { id: 'good7', cat: 'Growing', name: 'Seven in a row', desc: 'Keep a good habit going seven times in a row – days or weeks, as you set it', reward: { item: 'flowerbed' }, unit: 'count',
+    check: (c) => ({ value: c.goodBest, target: 7 }) },
+  { id: 'checks50', cat: 'Growing', name: 'Well watered', desc: 'Check off good habits 50 times', reward: { item: 'birdhouse' }, unit: 'count',
+    check: (c) => ({ value: c.checks, target: 50 }) },
+  { id: 'both', cat: 'Growing', name: 'Letting go, growing on', desc: 'Grow a tree and a good-habit plant at the same time', reward: { palette: 'jade' }, unit: 'count',
+    check: (c) => ({ value: Math.min(c.count, c.good), target: 1 }) },
 
   { id: 'seed', cat: 'Garden', name: 'First seed', desc: 'Plant your first tree', reward: { item: 'crane' }, unit: 'count',
     check: (c) => ({ value: c.count, target: 1 }) },
@@ -353,13 +462,18 @@ export const ACHIEVEMENTS = [
   { id: 'snip100', cat: 'Care', name: 'Master of the shears', desc: 'Remove 100 wild shoots, weeds or dead leaves', reward: { scene: 'sea' }, unit: 'count',
     check: (c) => ({ value: c.trims, target: 100 }) },
 
+  { id: 'newyear', cat: 'Garden', name: 'New Year in the garden', desc: 'Place a New Year decoration (only between 24 December and 7 January)', reward: { item: 'daruma' }, unit: 'count', event: 'newyear',
+    check: (c) => ({ value: c.eventItems, target: 1 }) },
+
   { id: 'designer', cat: 'Mastery', name: 'Garden designer', desc: 'Place 10 decorations in your garden', reward: { item: 'cairn' }, unit: 'count',
     check: (c) => ({ value: c.items, target: 10 }) },
   { id: 'collector', cat: 'Mastery', name: 'Collector', desc: 'Unlock 12 achievements', reward: { palette: 'frost' }, unit: 'count',
-    check: (c) => ({ value: Object.keys(c.unlocked).filter((k) => k !== 'collector' && k !== 'master').length, target: 12 }) },
+    check: (c) => ({ value: Object.keys(c.unlocked).filter((k) => k !== 'collector' && k !== 'master' && !EVENT_ACH.has(k)).length, target: 12 }) },
   { id: 'master', cat: 'Mastery', name: 'Master gardener', desc: 'Unlock every other achievement', reward: { palette: 'aurum' }, unit: 'count',
-    check: (c) => ({ value: Object.keys(c.unlocked).filter((k) => k !== 'master').length, target: ACHIEVEMENTS.length - 1 }) },
+    check: (c) => ({ value: Object.keys(c.unlocked).filter((k) => k !== 'master' && !EVENT_ACH.has(k)).length, target: ACHIEVEMENTS.filter((a) => !a.event).length - 1 }) },
 ];
+// limited-time achievements are a bonus: "every other achievement" does not wait for them
+const EVENT_ACH = new Set(ACHIEVEMENTS.filter((a) => a.event).map((a) => a.id));
 
 // name and description in the reader's language: tr is t() in the browser or a bound tl() on the server
 export const achText = (a, tr) => ({ name: tr(a.name), desc: tr(a.desc, { span: a.span ? tr(a.span) : '' }) });
@@ -389,9 +503,11 @@ export function newlyUnlocked(state, now) {
   return fresh;
 }
 
-export function unlockedItems(achievements = {}) {
+export function unlockedItems(achievements = {}, now = Date.now()) {
   const set = new Set(Object.keys(ITEMS).filter((k) => ITEMS[k].starter));
   for (const a of ACHIEVEMENTS) if (achievements[a.id] && a.reward.item) set.add(a.reward.item);
+  const ev = eventActive(new Date(now));
+  if (ev) for (const k of Object.keys(ITEMS)) if (ITEMS[k].event === ev) set.add(k);
   return set;
 }
 

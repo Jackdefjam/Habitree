@@ -95,6 +95,28 @@ function fireflies(n, seed) {
   return out;
 }
 
+// New Year's Eve: paper fireworks rising from behind the hills
+function fireworks(seed) {
+  const r = rng(seed);
+  const cols = [['#e46f87', '#f2b8c6'], ['#e2b94f', '#f3d983'], ['#d6684c', '#f0a58f'], ['#6f9cc6', '#bcd4ea'], ['#9b8ad6', '#d3cbf0']];
+  let out = '';
+  for (let i = 0; i < 9; i++) {
+    const x = 110 + ((i + r() * 0.8) / 9) * 1380, y = 90 + r() * 150, rad = 52 + r() * 46, n = 16 + Math.floor(r() * 6);
+    const [c1, c2] = cols[(i + Math.floor(r() * 2)) % cols.length];
+    const dur = 4.4 + r() * 2.6, del = r() * dur;
+    let rays = '';
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + r() * 0.25, cs = Math.cos(a), sn = Math.sin(a);
+      rays += `<path d="M${f(cs * rad * 0.32)},${f(sn * rad * 0.32)} L${f(cs * rad)},${f(sn * rad)}" stroke="${k % 2 ? c1 : c2}"/>` +
+        `<circle cx="${f(cs * rad * 1.12)}" cy="${f(sn * rad * 1.12)}" r="${f(3 + r() * 1.8)}" fill="${c1}"/>`;
+    }
+    out += `<g class="fw" style="--dur:${f(dur)}s;--del:-${f(del)}s" transform="translate(${f(x)} ${f(y)})">
+      <path class="fw-trail" d="M0,${f(340 - y)} L0,6" pathLength="1" stroke="${c2}" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+      <g class="fw-burst" stroke-width="4" stroke-linecap="round">${rays}<circle r="5" fill="#fff8e6"/></g></g>`;
+  }
+  return out;
+}
+
 const SCENE = {
   dawn: {
     sky: '#f1e8d6', sand: '#ece2cc', rake: ['#d8cbb0', '#f9f3e7'], grass: ['#7d9a5f', '#94ad74'], hedge: ['#6f8a5b', '#86a06c'],
@@ -156,13 +178,13 @@ const SCENE = {
   },
 };
 
-export function sceneSVG(id = 'dawn', season = null) {
+export function sceneSVG(id = 'dawn', season = null, { fireworks: fw = false } = {}) {
   const s = SCENE[id] || SCENE.dawn;
   const sea = id === 'sea';
   const snow = season === 'winter';
   const bg = `<svg class="g-bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
     <rect width="${W}" height="${H}" fill="${s.sky}"/>
-    ${s.back()}${s.hills()}
+    ${s.back()}${fw ? fireworks('ny' + id) : ''}${s.hills()}
     ${sea ? '' : hedgeS(372, 52, 34, s.hedge[0], 5, snow)}${hedgeS(sea ? 392 : 388, 66, 44, s.hedge[1], 3, snow)}
     <path d="M-20,404 C300,394 600,410 900,400 C1200,392 1400,404 1620,398 L1620,920 L-20,920Z" fill="${s.sand}" filter="url(#pcBig)"/>
     ${rakes(s.rake[0], s.rake[1])}

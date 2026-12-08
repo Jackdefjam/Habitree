@@ -291,6 +291,97 @@ const ART = {
   }],
 };
 
+// ---------- rewards for good habits ----------
+ART.wateringcan = [100, 80, () => {
+  const cu = ['#dd9a66', '#c27f4c', '#a2653a'];
+  return gshadow(48, 79, 34, 3) + G(
+    `<path d="M28,47 Q22,16 47,17 Q66,18 62,46" stroke="${cu[2]}" stroke-width="4.2" fill="none" stroke-linecap="round"/>` +
+    P('M58,70 L88,36 L92,39.5 L62,75Z', cu[2]) +
+    fold('M24,46 Q21,78 31,78 L59,78 Q69,78 66,46Z', cu[0], cu[1]) +
+    `<path d="M23.5,56 Q45,60 66.5,56 M23,68 Q45,72 67,68" stroke="${cu[2]}" stroke-width=".9" fill="none" opacity=".6"/>` +
+    foldEll(45, 46, 21, 4.2, '#e9b183', cu[1]) +
+    `<g transform="rotate(-42 91 35)">${foldEll(91, 35, 5.2, 3.6, cu[0], cu[2])}</g>`) +
+    `<g fill="#9cc2cc">${[[96, 44], [99, 51], [94, 55]].map(([x, y]) => `<path d="M${x},${y - 3} Q${x + 2},${y} ${x},${y + 1.5} Q${x - 2},${y} ${x},${y - 3}Z"/>`).join('')}</g>`;
+}];
+
+ART.flowerbed = [160, 80, () => {
+  const xs = [20, 32, 44, 58, 70, 84, 96, 110, 122, 136];
+  let leaves = '', blooms = '';
+  xs.forEach((x, i) => {
+    const h = 30 + ((i * 7) % 11);
+    leaves += P(blade(x, x - 6 + (i % 3) * 4, 72 - h, 5, 72), i % 2 ? C.leaf : C.leafD) + P(blade(x + 3, x + 9, 72 - h * 0.8, 4, 72), C.leafL);
+    if (i % 2 === 0 || i === 7) {
+      const bx = x + 2, by = 72 - h - 4, col = i % 4 === 0 ? ['#9b8ad6', '#7462b8'] : ['#7f9bd8', '#5f79bb'];
+      blooms += P(`M${bx},${by + 6} Q${bx - 9},${by + 3} ${bx - 6},${by + 11} Q${bx - 2},${by + 9} ${bx},${by + 6}Z M${bx},${by + 6} Q${bx + 9},${by + 3} ${bx + 6},${by + 11} Q${bx + 2},${by + 9} ${bx},${by + 6}Z`, col[1]) +
+        fold(`M${bx},${by - 6} Q${bx + 5},${by} ${bx},${by + 7} Q${bx - 5},${by} ${bx},${by - 6}Z`, col[0], col[1]) +
+        `<path d="M${bx - 4},${by + 8} q4,-2 8,0" stroke="${C.gold}" stroke-width="1.3" fill="none"/>`;
+    }
+  });
+  return gshadow(80, 79, 74, 4, 0.12) + G(fold('M8,80 L152,80 L148,70 L12,70Z', C.stoneL, C.stone) + ell(80, 70.5, 68, 2.4, '#5a4331')) + G(leaves + blooms);
+}];
+
+ART.birdhouse = [70, 150, () => gshadow(35, 149, 16, 3) + G(
+  fold(rect(32, 60, 6, 90), C.woodL, C.wood) +
+  fold('M18,64 L52,64 L52,36 L35,24 L18,36Z', '#d9b98d', '#bf9d70') +
+  fold('M12,38 L35,16 L58,38 L54,40.5 L35,22 L16,40.5Z', C.redL, C.red, 'cpT') +
+  `<circle cx="35" cy="45" r="5.5" fill="${C.ink}"/><path d="M29,55 h12" stroke="${C.woodD}" stroke-width="2" stroke-linecap="round"/>`) + G(
+  foldEll(49, 14, 6.5, 5, '#7ea6c9', '#5b86ad') + `<circle cx="53.5" cy="10.5" r="3.6" fill="#7ea6c9"/>` + ell(54, 12, 2.2, 1.6, '#f3e9c9') +
+  `<circle cx="55" cy="9.6" r=".8" fill="${C.ink}"/>` + P('M57.5,10.5 L60.5,11.5 L57.5,12.3Z', C.gold) + P('M43,13 L38,11 L41,16Z', '#5b86ad'))];
+
+ART.daruma = [70, 80, () => gshadow(35, 79, 24, 3) + G(
+  foldEll(35, 51, 26, 28.5, C.redL, C.red, 'cpL') +
+  ell(35, 42, 16, 13.5, C.paper) +
+  `<circle cx="29" cy="41" r="4.6" fill="${C.ink}"/><circle cx="41" cy="41" r="4.6" fill="#fff" stroke="${C.ink}" stroke-width="1.2"/>` +
+  `<path d="M24,33 q5,-4 9,-1 M37,32 q4,-3 9,1" stroke="${C.ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/>` +
+  `<path d="M29,49 q6,3 12,0" stroke="${C.ink}" stroke-width="1.3" fill="none"/>` +
+  `<path d="M22,62 q13,8 26,0 M24,68 q11,6 22,0" stroke="${C.gold}" stroke-width="1.6" fill="none" opacity=".9"/>`)];
+
+// ---------- New Year (only between Christmas and 7 January) ----------
+ART.kadomatsu = [80, 120, () => {
+  const cane = (x, top, h) => fold(`M${x - 5},${top + 9} L${x + 5},${top} L${x + 5},86 L${x - 5},86Z`, C.bambooL, C.bambooD) +
+    `<path d="M${x - 5},${top + 9} L${x + 5},${top} L${x + 3.4},${top + 3.6} L${x - 3.4},${top + 10.6}Z" fill="#eef0d0"/><path d="M${x - 5},${top + h} h10" stroke="${C.bambooD}" stroke-width="1"/>`;
+  return gshadow(40, 119, 28, 3.5) + G(
+    cane(31, 30, 30) + cane(49, 40, 26) + cane(40, 14, 40) +
+    P(scallop(26, 92, 28, 13, 4, [0.3, 0.7]), '#4f7058') + P(scallop(54, 92, 28, 12, 4, [0.6, 0.2]), '#4f7058') + P(scallop(40, 90, 22, 9, 3, [0.5]), '#80a083') +
+    fold('M18,120 L62,120 L58,86 L22,86Z', '#dcc283', '#b99c5d') +
+    `<path d="M21,96 L59,96 M20,106 L60,106 M19,114 L61,114" stroke="#9c7f45" stroke-width="2"/>` +
+    [[20, 84], [60, 82], [33, 80], [48, 88]].map(([x, y], i) => P(star(x, y, 3.4, 5, 0.55), i % 2 ? '#f2b8c6' : '#e46f87') + `<circle cx="${x}" cy="${y}" r="1" fill="${C.gold}"/>`).join(''));
+}];
+
+ART.kagami = [70, 80, () => gshadow(35, 79, 26, 3) + G(
+  fold('M16,80 L54,80 L50,67 L20,67Z', C.woodL, C.wood) + `<circle cx="35" cy="73.5" r="3" fill="${C.woodD}"/>` +
+  fold(rect(10, 61, 50, 6), '#cda06e', '#b0844f', 'cpT') +
+  P('M14,61 L35,52 L56,61Z', '#fbf8f1') + P('M20,61 L35,56 L50,61Z', '#e06a52') +
+  foldEll(35, 53, 19, 8.5, '#fdfbf6', '#e9e2d4') + foldEll(35, 43.5, 14, 7.5, '#fdfbf6', '#e9e2d4') +
+  foldEll(35, 32.5, 7.2, 6.6, '#f7ad4a', '#e08a2c', 'cpL') + P('M35,27 Q42,22 46,25 Q41,29 35,27Z', C.leaf))];
+
+ART.ema = [140, 110, () => {
+  const plaque = (x, y, i) => `<path d="M${x},${y - 4} L${x},${y}" stroke="${C.red}" stroke-width="1.1"/>` +
+    fold(`M${x - 9},${y + 4} L${x},${y} L${x + 9},${y + 4} L${x + 9},${y + 16} L${x - 9},${y + 16}Z`, '#e3c79a', '#c9aa77') +
+    `<path d="M${x - 5},${y + 8} h${6 + (i % 3) * 2} M${x - 5},${y + 11} h${8 - (i % 2) * 3} M${x - 5},${y + 13.5} h5" stroke="${C.ink}" stroke-width=".9" opacity=".75"/>`;
+  let out = '';
+  [24, 44, 64, 84, 104].forEach((x, i) => { out += plaque(x + (i % 2) * 3, 47, i); });
+  [30, 52, 74, 96, 114].forEach((x, i) => { out += plaque(x, 75, i + 2); });
+  return gshadow(70, 109, 64, 3.5, 0.12) + G(
+    fold(rect(14, 30, 6, 80) + rect(120, 30, 6, 80), C.wood, C.woodD) +
+    fold('M6,32 L134,32 L128,23 L12,23Z', C.roof, C.roofD, 'cpT') +
+    fold(rect(14, 40, 112, 4) + rect(14, 68, 112, 4), C.woodL, C.wood, 'cpT')) + G(out);
+}];
+
+ART.lanterns = [200, 110, () => {
+  const y = (x) => { const tt = (x - 10) / 180; return (1 - tt) * (1 - tt) * 24 + 2 * (1 - tt) * tt * 54 + tt * tt * 24; };
+  let out = '';
+  [34, 67, 100, 133, 166].forEach((x, i) => {
+    const yy = y(x) + 2, col = i % 2 ? [C.paper, C.paperD] : [C.redL, C.red];
+    out += `<circle cx="${x}" cy="${yy + 13}" r="15" fill="#f6d68b" opacity=".22"/>` +
+      `<path d="M${x},${yy - 2} v4" stroke="${C.ink}" stroke-width="1"/>` + P(rect(x - 5, yy + 2, 10, 3) + rect(x - 5, yy + 23, 10, 3), C.ink) +
+      foldEll(x, yy + 14, 9, 11, col[0], col[1], 'cpL') +
+      `<path d="M${x - 8},${yy + 10} Q${x},${yy + 12} ${x + 8},${yy + 10} M${x - 8.6},${yy + 15} Q${x},${yy + 17} ${x + 8.6},${yy + 15}" stroke="${i % 2 ? C.paperDD : C.redD}" stroke-width=".7" fill="none"/>`;
+  });
+  return gshadow(10, 109, 8, 2) + gshadow(190, 109, 8, 2) + G(fold(rect(7, 18, 5, 92) + rect(188, 18, 5, 92), C.wood, C.woodD)) +
+    `<path d="M10,24 Q100,84 190,24" stroke="${C.ink}" stroke-width="1" fill="none" opacity=".8"/>` + G(out);
+}];
+
 export const itemBox = (type) => ART[type] || ART.rock;
 
 export function renderItem(type) {

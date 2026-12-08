@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ITEMS, SCENES, PALETTES, MAX_STAGE, newlyUnlocked, unlockedItems, unlockedPalettes, unlockedScenes, wildOf, currentStart, stageInfo,
   ACHIEVEMENTS, SHAPES, ordersOf, takeOrder, orderAt, cleanStyle, styleIsNatural, potTierFor, streaksOf, achText,
+  PLANTS, goodStats, DAY_RE, addDays, isEventItem,
 } from './public/game.js';
 import { tl, pickLang, acceptLang, durShort, locale, LANGS } from './public/i18n.js';
 
@@ -57,6 +58,7 @@ function normalize(db) {
   db.version = 2;
   db.secret ||= crypto.randomBytes(32).toString('hex');
   db.habits ||= [];
+  db.good ||= [];
   db.garden ||= defaultGarden();
   db.garden.trees ||= {};
   db.garden.items ||= [];
@@ -147,6 +149,8 @@ function pruneSnapshots() {
   }
 }
 const countsOf = (d) => ({
+  plants: (d.good || []).length,
+  checks: (d.good || []).reduce((a, g) => a + g.checks.length, 0),
   trees: d.habits.length,
   slips: d.habits.reduce((a, h) => a + h.relapses.length, 0),
   achievements: Object.keys(d.achievements).length,
@@ -157,7 +161,7 @@ const countsOf = (d) => ({
 function exportOf(d, exportedAt = new Date().toISOString()) {
   const { token, ...ntfy } = d.settings.ntfy || {};
   const { seenLang, ...settings } = d.settings;
-  return { app: 'habitree', format: 1, exportedAt, habits: d.habits, garden: d.garden, achievements: d.achievements, stats: d.stats, settings: { ...settings, ntfy } };
+  return { app: 'habitree', format: 1, exportedAt, habits: d.habits, good: d.good || [], garden: d.garden, achievements: d.achievements, stats: d.stats, settings: { ...settings, ntfy } };
 }
 
 const ID_RE = /^[\w-]{1,64}$/;
@@ -208,6 +212,15 @@ function importOf(raw) {
     if (hist.length) out.styleHistory = hist;
     return out;
   });
+  const good = (Array.isArray(raw.good) ? raw.good : []).slice(0, 300).map((g) => {
+    if (!g || typeof g !== 'object') return null;
+    let clean;
+    try { clean = cleanGood(g); } catch { return null; }
+    const id = typeof g.id === 'string' && ID_RE.test(g.id) && !ids.has(g.id) ? g.id : crypto.randomUUID();
+    ids.add(id);
+    const checks = [...new Set((Array.isArray(g.checks) ? g.checks : []).filter((k) => typeof k === 'string' && DAY_RE.test(k)))].sort().slice(-5000);
+    return { id, createdAt: isoOf(g.createdAt) || new Date().toISOString(), checks, ...clean };
+  }).filter(Boolean);
   const achievements = {};
   for (const a of ACHIEVEMENTS) { const at = raw.achievements && isoOf(raw.achievements[a.id]); if (at) achievements[a.id] = at; }
   const s = raw.stats && typeof raw.stats === 'object' ? raw.stats : {};
@@ -221,7 +234,7 @@ function importOf(raw) {
     orderCount: Math.max(orders.length, intIn(s.orderCount, 0, 1e6)),
     orderQueue: s.orderQueue && isoOf(s.orderQueue.since) ? { since: isoOf(s.orderQueue.since), done: intIn(s.orderQueue.done, 0, 1000) } : { since: new Date().toISOString(), done: 0 },
   };
-  const garden = cleanGarden(raw.garden && typeof raw.garden === 'object' ? raw.garden : {}, achievements, habits);
+  const garden = cleanGarden(raw.garden && typeof raw.garden === 'object' ? raw.garden : {}, achievements, [...habits, ...good]);
   // settings come back too – except the ntfy token, which never leaves the server
   const rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {}, rn = rs.ntfy && typeof rs.ntfy === 'object' ? rs.ntfy : {};
   const ntfy = { ...db.settings.ntfy };
@@ -239,7 +252,7 @@ function importOf(raw) {
     seenLang: db.settings.seenLang,
     ntfy,
   };
-  return { habits, garden, achievements, stats, settings, exportedAt: isoOf(raw.exportedAt) };
+  return { habits, good, garden, achievements, stats, settings, exportedAt: isoOf(raw.exportedAt) };
 }
 
 function applyRestore(data) {
@@ -250,7 +263,7 @@ function applyRestore(data) {
   refresh();
   save();
 }
-const state = () => ({ habits: db.habits, garden: db.garden, achievements: db.achievements, stats: db.stats, settings: publicSettings(), now: new Date().toISOString() });
+const state = () => ({ habits: db.habits, good: db.good, garden: db.garden, achievements: db.achievements, stats: db.stats, settings: publicSettings(), now: new Date().toISOString(), today: today() });
 
 refresh();
 save();
@@ -333,12 +346,29 @@ function cleanHabit(input, existing = {}) {
   };
 }
 
-function cleanGarden(input, achievements = db.achievements, habits = db.habits) {
+// a good habit: done daily or n times a week; the plant grows with every check
+function cleanGood(input, existing = {}) {
+  const name = String(input.name ?? existing.name ?? '').trim().slice(0, 60);
+  if (!name) throw new Error('name required');
+  const per = input.per === 'week' || input.per === 'day' ? input.per : (existing.per || 'day');
+  const times = per === 'week' ? Math.max(1, Math.min(7, Math.round(Number(input.times ?? existing.times ?? 3)) || 3)) : 1;
+  const rem = input.remindAt !== undefined ? input.remindAt : existing.remindAt;
+  const remindAt = rem === null || rem === '' || rem === undefined || !isFinite(Number(rem)) ? null : Math.max(0, Math.min(23, Math.round(Number(rem))));
+  return {
+    name, per, times, remindAt,
+    plant: PLANTS[input.plant] ? input.plant : (existing.plant || 'moss'),
+    reason: String(input.reason ?? existing.reason ?? '').slice(0, 280),
+  };
+}
+
+function cleanGarden(input, achievements = db.achievements, habits = [...db.habits, ...db.good]) {
   const allowed = unlockedItems(achievements);
+  // seasonal decorations stay where they were put, even while they are packed away for the year
+  const placedEvent = new Set(((db && db.garden && db.garden.items) || []).filter((it) => isEventItem(it.type)).map((it) => it.id));
   const items = [];
   for (const it of Array.isArray(input.items) ? input.items : []) {
     if (items.length >= MAX_ITEMS) break;
-    if (!it || !ITEMS[it.type] || !allowed.has(it.type)) continue;
+    if (!it || !ITEMS[it.type] || !(allowed.has(it.type) || (isEventItem(it.type) && placedEvent.has(String(it.id))))) continue;
     const x = within(it.x, 0, 1), y = within(it.y, 0.38, 1);
     if (x === null || y === null) continue;
     items.push({ id: String(it.id || crypto.randomUUID()).slice(0, 40), type: it.type, x, y, flip: !!it.flip });
@@ -386,7 +416,7 @@ function careCycle(h) {
 function snapshotNotify() {
   const now = Date.now(), habits = {};
   for (const h of db.habits) habits[h.id] = { stage: stageInfo(now - currentStart(h)).index, careCycle: wildOf(h, now).length >= db.settings.ntfy.careAt ? careCycle(h) : null };
-  db.notify = { habits, ach: Object.keys(db.achievements), orderWaiting: ordersOf(db.stats, now).waiting, error: null };
+  db.notify = { habits, good: {}, ach: Object.keys(db.achievements), orderWaiting: ordersOf(db.stats, now).waiting, error: null };
 }
 
 function rewardName(a, L) {
@@ -449,6 +479,19 @@ async function notifyTick() {
     msgs.push({ title: T('A visitor is waiting at your workbench'), message: T('{visitor} would like a bush shaped like {a_shape}.', { visitor: T(visitor.name), a_shape: T(SHAPES[shape].a), shape: T(SHAPES[shape].name) }), tags: ['scissors', 'herb'] });
   }
   N.orderWaiting = o.waiting;
+  // good habits: one gentle reminder a day at the chosen hour, only if it is not done yet
+  N.good ||= {};
+  const day = today(), hour = localHour(now);
+  for (const g of db.good) {
+    if (g.remindAt === null || g.remindAt === undefined || hour < g.remindAt || N.good[g.id] === day) continue;
+    N.good[g.id] = day;
+    const gs = goodStats(g, day);
+    if (gs.doneToday || gs.met) continue;
+    msgs.push(cfg.discreet
+      ? { title: T('A good habit is waiting'), message: T('A little water keeps your plant fresh.'), tags: ['droplet'] }
+      : { title: T('{name} – done today?', { name: g.name }), message: gs.streak ? T('Your streak: {n} – keep it going.', { n: gs.streak }) : T('A little water keeps your plant fresh.'), tags: ['droplet'] });
+  }
+  for (const id of Object.keys(N.good)) if (!db.good.some((g) => g.id === id)) delete N.good[id];
   if (msgs.length) {
     notifying = true;
     const batch = msgs.length > 3
@@ -483,6 +526,9 @@ function widget(L = serverLang(), discreet = false) {
     kept: new Intl.NumberFormat(locale(L) || 'en-US', { style: 'currency', currency: cur }).format(kept),
     keptValue: Math.round(kept * 100) / 100,
     habits: rows.map((r) => ({ ...(discreet ? {} : { name: r.h.name }), streak: durShort(r.ms, L), days: Math.floor(r.ms / 86400000), stage: stageInfo(r.ms).index, stageName: tl(L, stageInfo(r.ms).name), wild: r.wild })),
+    // good habits: how many plants, how many are done today (or this week)
+    plants: db.good.length,
+    plantsDone: db.good.length ? `${db.good.filter((g) => { const s = goodStats(g, today()); return s.doneToday || s.met; }).length}/${db.good.length}` : '–',
   };
 }
 
@@ -620,6 +666,36 @@ async function api(req, res, parts) {
     db.garden = cleanGarden(await readBody(req));
     save(); refresh();
     return send(res, 200, state());
+  }
+
+  // ---------- good habits ----------
+  if (parts[0] === 'good') {
+    const [, gid, gsub] = parts;
+    if (!gid && method === 'POST') {
+      const g = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), checks: [], ...cleanGood(await readBody(req)) };
+      db.good.push(g); save(); refresh();
+      return send(res, 201, state());
+    }
+    const g = db.good.find((x) => x.id === gid);
+    if (!g) return send(res, 404, { error: 'habit not found' });
+    if (!gsub && method === 'PUT') { Object.assign(g, cleanGood(await readBody(req), g)); save(); refresh(); return send(res, 200, state()); }
+    if (!gsub && method === 'DELETE') {
+      db.good = db.good.filter((x) => x.id !== gid);
+      delete db.garden.trees[gid];
+      save();
+      return send(res, 200, state());
+    }
+    // check or uncheck a day: today, or a day of the last two weeks that was forgotten
+    if (gsub === 'check' && method === 'POST') {
+      const b = await readBody(req), day = String(b.day || today());
+      if (!DAY_RE.test(day) || day > addDays(today(), 1) || day < addDays(today(), -14)) throw new Error('invalid date');
+      const set = new Set(g.checks);
+      if (b.done === false) set.delete(day); else set.add(day);
+      g.checks = [...set].sort().slice(-5000);
+      save(); refresh();
+      return send(res, 200, state());
+    }
+    return send(res, 405, { error: 'method not allowed' });
   }
 
   if (parts[0] !== 'habits') return send(res, 404, { error: 'not found' });

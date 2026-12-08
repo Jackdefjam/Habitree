@@ -2,7 +2,10 @@ import {
   STAGES, MAX_STAGE, stageInfo, PALETTES, ITEMS, ACHIEVEMENTS, CATS, context, progress,
   newlyUnlocked, unlockedPalettes, achievementFor, streaksOf, currentStart, DAY, HOUR, MIN, SCENES, wildOf, WILD_MAX,
   seasonOf, ordersOf, orderAt, SHAPES, achText,
+  goodStats, GROW, MAX_GROW, PLANTS, dayKey, addDays, eventActive,
 } from './game.js';
+import { renderPlant, plantSample } from './plants.js';
+import * as Cal from './calendar.js';
 import { t, tn, lc, has, nf, U, locale, getLang, setLang, pickLang, translateDom, durShort } from './i18n.js';
 import { sceneThumb } from './scenes.js';
 import * as Care from './care.js';
@@ -12,10 +15,13 @@ import { renderInsights, TRIGGERS } from './insights.js';
 import { renderBonsai, setSeason, getSeason } from './bonsai.js';
 import { renderItem, paletteArt } from './items.js';
 import * as Garden from './garden.js';
+import * as Review from './review.js';
+import * as Sound from './sound.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const SUGGESTIONS = ['Eating sweets', 'Watching porn', 'Smoking weed', 'Drinking alcohol', 'Smoking', 'Doomscrolling', 'Energy drinks', 'Gaming at night'].map((s) => t(s));
+const GOOD_SUGGESTIONS = ['Training', 'Reading', 'Early to bed', 'Drink water', 'Go for a walk', 'Meditate', 'Stretching', 'Journaling'].map((s) => t(s));
 const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem('bonsai.' + k)); return v ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('bonsai.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -31,7 +37,7 @@ function applyLang(pref) {
   return false;
 }
 
-let state = { habits: [], garden: { items: [], trees: {} }, achievements: {} };
+let state = { habits: [], good: [], garden: { items: [], trees: {} }, achievements: {} };
 let currency = 'EUR';
 let view = LS.get('view', 'garden');
 let detailId = null, relapseId = null, editId = null;
@@ -134,7 +140,7 @@ function effectiveSeason() {
 
 function setState(s) {
   state = {
-    habits: s.habits || [], garden: s.garden || { items: [], trees: {}, streams: [] }, achievements: s.achievements || {},
+    habits: s.habits || [], good: s.good || [], garden: s.garden || { items: [], trees: {}, streams: [] }, achievements: s.achievements || {},
     stats: s.stats || { trims: 0, careDays: [] }, settings: s.settings || { season: 'auto', ntfy: {} },
   };
   setSeason(effectiveSeason());
@@ -143,8 +149,12 @@ function setState(s) {
   Garden.updateGarden(state);
   if (view === 'achievements') renderAchievements();
   if (view === 'insights') showInsights();
+  if (view === 'calendar') showCalendar();
   updateBadges();
+  updateReviewCta();
+  soundScene();
   announce();
+  announceEvent();
   if (detailId && $('#detailDlg').open) openDetail(detailId);
 }
 
@@ -156,12 +166,21 @@ function go(v) {
   $$('.view').forEach((s) => { s.hidden = s.id !== 'view-' + v; });
   if (v === 'achievements') renderAchievements();
   if (v === 'insights') showInsights();
+  if (v === 'calendar') showCalendar();
   if (v === 'garden') Garden.onShow();
 }
 
 let insightFilter = LS.get('insightFilter', 'all');
 function showInsights() {
   renderInsights($('#insights'), state, insightFilter, (f) => { insightFilter = f; LS.set('insightFilter', f); showInsights(); });
+  const head = $('#insights .ach-head'), years = Review.yearsOf(state);
+  if (head && years.length) {
+    const b = document.createElement('button');
+    b.className = 'pill';
+    b.textContent = t('✦ Year in review');
+    b.onclick = () => openReview();
+    head.appendChild(b);
+  }
 }
 
 function updateBadges() {
@@ -176,19 +195,30 @@ function updateBadges() {
 let selId = LS.get('selTree', null);
 const bench = { key: '', busy: false, sayTimer: null, lastSay: -1 };
 
+const isGood = (x) => !!x && Array.isArray(x.checks);
+const allItems = () => [...state.habits, ...state.good];
+const findAny = (id) => state.habits.find((h) => h.id === id) || state.good.find((g) => g.id === id) || null;
+const gStats = (g) => goodStats(g, dayKey());
+const plantArt = (g, opts = {}) => { const s = gStats(g); return renderPlant(g.id, g.plant, s.grow.index, { fresh: s.fresh, watered: s.doneToday, ...opts }); };
+const streakText = (s) => (s.unit === 'week' ? tn(s.streak, '{n} week in a row', '{n} weeks in a row') : tn(s.streak, '{n} day in a row', '{n} days in a row'));
+const goodGoal = (g) => (g.per === 'week' ? tn(g.times, '{n} time a week', '{n} times a week') : t('every day'));
+const slotGood = (s) => (s.unit === 'week' ? `${s.periodDone}/${s.target}${s.met ? ' ✓' : ''}` : s.doneToday ? `✓ ${s.streak}${U('d')}` : `${s.streak}${U('d')}`);
+
 function selected() {
-  return state.habits.find((h) => h.id === selId) || state.habits[0] || null;
+  return findAny(selId) || state.habits[0] || state.good[0] || null;
 }
 
 function renderTrees() {
   const wrap = $('#trees');
-  if (!state.habits.length) {
+  if (!state.habits.length && !state.good.length) {
     cards.clear();
     wrap.innerHTML = `<div class="empty">
       <div class="empty-art">${renderBonsai('empty', 0, 'moss')}</div>
       <h2>${t('The garden is quiet.')}</h2>
       <p>${t('Plant a tree for each habit you want to let go of.')}<br>${t('It grows through 33 stages for every moment you stay away.')}</p>
       <div class="chips">${SUGGESTIONS.slice(0, 4).map((s) => `<button data-suggest="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+      <p class="muted" style="margin-top:18px">${t('Or grow something good – a plant that grows with every day you do it:')}</p>
+      <div class="chips">${GOOD_SUGGESTIONS.slice(0, 4).map((s) => `<button data-suggest-good="${esc(s)}">${esc(s)}</button>`).join('')}</div>
     </div>`;
     updateSummary();
     return;
@@ -204,7 +234,7 @@ function renderTrees() {
             <div class="bench-art"></div>
             <div class="bubble" hidden><span></span><button class="pill" hidden></button></div>
           </div>
-          <div class="bench-info">
+          <div class="bench-info quit-info">
             <h2 class="b-name"></h2>
             <div class="timer b-timer"></div>
             <div class="stage"><b class="lvl"></b><span class="sname"></span></div>
@@ -216,6 +246,21 @@ function renderTrees() {
               <button class="act act-story"><span class="ico">❦</span><span>${t('Story')}</span></button>
               <button class="act act-slip"><span class="ico">↺</span><span>${t('I slipped')}</span></button>
             </div>
+          </div>
+          <div class="bench-info good-info" hidden>
+            <h2 class="g-name"></h2>
+            <div class="g-goal"></div>
+            <div class="g-streak"><b></b><span></span></div>
+            <div class="g-week"></div>
+            <div class="stage"><b class="lvl"></b><span class="sname"></span></div>
+            <div class="bar"><i></i></div>
+            <div class="next"></div>
+            <div class="bench-actions">
+              <button class="act act-check"><span class="ico">💧</span><span class="lbl"></span></button>
+              <button class="act act-gstory"><span class="ico">❦</span><span>${t('Story')}</span></button>
+              <button class="act act-gedit"><span class="ico">✎</span><span>${t('Edit')}</span></button>
+            </div>
+            <button class="link g-yesterday" hidden></button>
           </div>
         </article>
         <button class="nav next" aria-label="${t('Next tree')}">›</button>
@@ -230,6 +275,10 @@ function renderTrees() {
     $('.act-shape', wrap).onclick = () => Studio.openStudio(selected());
     $('.act-slip', wrap).onclick = () => openRelapse(selected().id);
     $('.bubble .pill', wrap).onclick = (e) => { e.stopPropagation(); openCareFor(selected().id); };
+    $('.act-check', wrap).onclick = () => { const g = selected(); if (isGood(g)) checkGood(g, dayKey(), !gStats(g).doneToday); };
+    $('.act-gstory', wrap).onclick = () => openDetail(selected().id);
+    $('.act-gedit', wrap).onclick = () => openHabitForm(selected().id);
+    $('.g-yesterday', wrap).onclick = () => { const g = selected(); if (isGood(g)) checkGood(g, addDays(dayKey(), -1), true); };
     // tap = talk, horizontal swipe = next/previous tree
     const tree = $('.bench-tree', wrap);
     let sx = null, sy = null;
@@ -243,9 +292,9 @@ function renderTrees() {
     card.addEventListener('animationend', (e) => { if (e.target === card) card.classList.remove('slide-l', 'slide-r', 'levelup'); });
   }
   const shelf = $('.shelf', wrap);
-  const ids = new Set(state.habits.map((h) => h.id));
+  const ids = new Set(allItems().map((h) => h.id));
   for (const [id, c] of cards) if (!ids.has(id)) { c.el.remove(); cards.delete(id); }
-  state.habits.forEach((h) => {
+  allItems().forEach((h) => {
     let c = cards.get(h.id);
     if (!c) {
       const el = document.createElement('button');
@@ -253,6 +302,7 @@ function renderTrees() {
       el.setAttribute('role', 'tab');
       el.innerHTML = '<span class="slot-art"></span><i class="slot-badge" hidden></i><span class="slot-name"></span><span class="slot-time"></span>';
       el.onclick = () => select(h.id);
+      if (isGood(h)) el.classList.add('slot-good');
       c = { el, key: '' };
       cards.set(h.id, c);
     }
@@ -287,7 +337,12 @@ function markSelected() {
   for (const [id, c] of cards) { c.el.classList.toggle('on', id === h.id); c.el.setAttribute('aria-selected', id === h.id); }
   const slot = cards.get(h.id)?.el, shelf = $('.shelf');
   if (slot && shelf) shelf.scrollTo({ left: slot.offsetLeft - shelf.clientWidth / 2 + slot.offsetWidth / 2, behavior: 'smooth' });
+  const good = isGood(h);
+  $('.quit-info').hidden = good;
+  $('.good-info').hidden = !good;
+  $('.bench-card').classList.toggle('is-good', good);
   $('.b-name').textContent = h.name;
+  $('.g-name').textContent = h.name;
 }
 
 function select(id, dir = 0) {
@@ -305,7 +360,7 @@ function select(id, dir = 0) {
 }
 
 function step(d) {
-  const list = state.habits, i = list.findIndex((h) => h.id === selected()?.id);
+  const list = allItems(), i = list.findIndex((h) => h.id === selected()?.id);
   if (list.length < 2) { poke(); return; }
   select(list[(i + d + list.length) % list.length].id, d);
 }
@@ -317,6 +372,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 function updateCard(h, now) {
+  if (isGood(h)) { updateGoodCard(h); return; }
   const c = cards.get(h.id);
   if (!c) return;
   const ms = now - currentStart(h);
@@ -342,14 +398,99 @@ function updateCard(h, now) {
     $('.act-care').classList.toggle('needs', wild.length >= 3);
   }
   $('.b-timer').innerHTML = timerHTML(ms);
-  $('.bench-card .lvl').textContent = t('Stage {n}', { n: info.index });
-  $('.bench-card .sname').textContent = t(info.name);
-  $('.bench-card .bar > i').style.width = (info.progress * 100).toFixed(2) + '%';
-  $('.bench-card .next').textContent = info.next ? t('{stage} in {time}', { stage: t(info.next.name), time: countdown(info.remaining) }) : t('Fully grown – eternal');
+  $('.quit-info .lvl').textContent = t('Stage {n}', { n: info.index });
+  $('.quit-info .sname').textContent = t(info.name);
+  $('.quit-info .bar > i').style.width = (info.progress * 100).toFixed(2) + '%';
+  $('.quit-info .next').textContent = info.next ? t('{stage} in {time}', { stage: t(info.next.name), time: countdown(info.remaining) }) : t('Fully grown – eternal');
+}
+
+// ---------- good habits on the workbench ----------
+const weekdayShort = (k) => new Intl.DateTimeFormat(locale(), { weekday: 'narrow' }).format(new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)));
+function updateGoodCard(g) {
+  const c = cards.get(g.id);
+  if (!c) return;
+  const s = gStats(g), today = dayKey();
+  const key = `${s.grow.index}:${g.plant}:${s.fresh}:${s.doneToday}:${getSeason()}`;
+  if (c.key !== key && !c.busy) {
+    c.el.querySelector('.slot-art').innerHTML = plantArt(g, { backdrop: false, zoom: true });
+    c.el.classList.toggle('done', s.doneToday || s.met);
+    c.key = key;
+  }
+  c.el.querySelector('.slot-time').textContent = slotGood(s);
+  if (g.id !== selected()?.id) return;
+  const fullKey = 'g:' + g.id + ':' + key;
+  if (bench.key !== fullKey && !bench.busy) { $('.bench-art').innerHTML = plantArt(g, { title: g.name }); bench.key = fullKey; }
+  $('.g-goal').textContent = goodGoal(g) + (g.remindAt !== null && g.remindAt !== undefined ? ' · ' + t('reminder at {h}:00', { h: g.remindAt }) : '');
+  $('.g-streak b').textContent = s.streak;
+  $('.g-streak span').textContent = (s.unit === 'week' ? tn(s.streak, 'week in a row', 'weeks in a row') : tn(s.streak, 'day in a row', 'days in a row')) + (s.best > s.streak ? ' · ' + t('best: {n}', { n: s.best }) : '');
+  const wk = dayKey(new Date(Date.now() - ((new Date().getDay() + 6) % 7) * DAY));
+  const set = new Set(g.checks);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(wk, i));
+  const wkKey = days.map((k) => (set.has(k) ? 1 : 0)).join('') + today;
+  const wkEl = $('.g-week');
+  if (wkEl.dataset.key !== wkKey) {
+    wkEl.innerHTML = `<div class="wk">${days.map((k) => `<i class="${set.has(k) ? 'on' : ''} ${k === today ? 'today' : ''} ${k > today ? 'future' : ''}" title="${esc(k)}"><b>${esc(weekdayShort(k))}</b></i>`).join('')}</div>
+      <span>${g.per === 'week' ? t('{n} of {m} this week', { n: s.periodDone, m: s.target }) : t('this week')}</span>`;
+    wkEl.dataset.key = wkKey;
+  }
+  $('.good-info .lvl').textContent = t('Stage {n}', { n: s.grow.index });
+  $('.good-info .sname').textContent = t(s.grow.name);
+  $('.good-info .bar > i').style.width = (s.grow.progress * 100).toFixed(2) + '%';
+  $('.good-info .next').textContent = s.grow.next ? tn(s.grow.remaining, '“{stage}” after {n} more check', '“{stage}” after {n} more checks', { stage: t(s.grow.next.name) }) : t('Fully grown – eternal');
+  const btn = $('.act-check');
+  btn.classList.toggle('done', s.doneToday);
+  btn.querySelector('.ico').textContent = s.doneToday ? '✓' : '💧';
+  btn.querySelector('.lbl').textContent = s.doneToday ? t('Done today') : t('Water it – done today');
+  btn.title = s.doneToday ? t('Tap again to undo') : '';
+  const y = addDays(today, -1), created = g.createdAt ? dayKey(new Date(g.createdAt)) : today;
+  const yb = $('.g-yesterday');
+  yb.hidden = set.has(y) || y < created;
+  yb.textContent = t('Did it yesterday too? Add it');
+}
+
+async function checkGood(g, day, done) {
+  const before = gStats(g);
+  try {
+    const s = await api(`good/${g.id}/check`, { method: 'POST', body: { day, done } });
+    if (done && day === dayKey()) water();
+    setState(s);
+    const after = gStats(state.good.find((x) => x.id === g.id) || g);
+    if (done && after.streak > before.streak && after.streak >= 2 && after.grow.index === before.grow.index) {
+      toast({ art: plantArt(g, { backdrop: false, zoom: true }), title: t('{name} – done', { name: g.name }), text: streakText(after), small: true });
+    }
+  } catch (err) { alertSoft(err.message); }
+}
+
+// a few drops falling on the plant
+function water() {
+  const host = $('.bench-tree');
+  if (!host || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  host.classList.remove('watering'); void host.offsetWidth; host.classList.add('watering');
+  for (let i = 0; i < 9; i++) {
+    const d = document.createElement('i');
+    d.className = 'drop';
+    d.style.left = `${38 + Math.random() * 24}%`;
+    d.style.animationDelay = `${i * 0.07}s`;
+    host.appendChild(d);
+    setTimeout(() => d.remove(), 1400);
+  }
+  setTimeout(() => host.classList.remove('watering'), 1300);
 }
 
 // the tree talks: a few warm, situational lines
+function goodLines(g) {
+  const s = gStats(g), lines = [];
+  lines.push({ t: s.doneToday ? t('Thank you! I can feel the water in my roots.') : t('A little water today? I am ready to grow.') });
+  if (s.streak >= 2) lines.push({ t: t('{streak} – I am getting stronger.', { streak: streakText(s) }) });
+  if (s.grow.next) lines.push({ t: tn(s.grow.remaining, 'Just {n} more check until I become “{stage}”.', '{n} more checks until I become “{stage}”.', { stage: t(s.grow.next.name) }) });
+  if (g.reason) lines.push({ t: t('Remember why: “{reason}”', { reason: g.reason }) });
+  if (s.fresh < 0.6) lines.push({ t: t('I am a little thirsty – but I am still here. Every day is a new start.') });
+  lines.push({ t: t(['Small steps, every day. That is how a garden grows.', 'A gardener’s secret: show up a little every day.', 'Roots grow quietly, long before the first bloom.'][Math.floor(Date.now() / 60000) % 3]) });
+  return lines;
+}
+
 function treeLines(h, now) {
+  if (isGood(h)) return goodLines(h);
   const ms = now - currentStart(h), info = stageInfo(ms), wild = wildOf(h, now);
   const best = Math.max(...streaksOf(h, now).map((s) => s.dur));
   const lines = [];
@@ -386,13 +527,20 @@ function hideBubble() { const b = $('.bubble'); if (b) b.hidden = true; }
 
 function updateSummary(now = Date.now()) {
   const el = $('#summary');
-  if (!state.habits.length) { el.textContent = ''; return; }
-  const cur = state.habits.map((h) => now - currentStart(h));
-  const saved = state.habits.reduce((a, h, i) => a + (h.costPerDay || 0) * cur[i] / DAY, 0);
-  const mins = state.habits.reduce((a, h, i) => a + (h.minutesPerDay || 0) * cur[i] / DAY, 0);
-  const parts = [tn(state.habits.length, '{n} tree', '{n} trees'), t('longest streak {time}', { time: human(Math.max(...cur)) })];
-  if (saved >= 0.01) parts.push(t('{money} kept', { money: money(saved) }));
-  if (mins >= 1) parts.push(t('{time} reclaimed', { time: human(mins * 60000) }));
+  if (!state.habits.length && !state.good.length) { el.textContent = ''; return; }
+  const parts = [];
+  if (state.habits.length) {
+    const cur = state.habits.map((h) => now - currentStart(h));
+    const saved = state.habits.reduce((a, h, i) => a + (h.costPerDay || 0) * cur[i] / DAY, 0);
+    const mins = state.habits.reduce((a, h, i) => a + (h.minutesPerDay || 0) * cur[i] / DAY, 0);
+    parts.push(tn(state.habits.length, '{n} tree', '{n} trees'), t('longest streak {time}', { time: human(Math.max(...cur)) }));
+    if (saved >= 0.01) parts.push(t('{money} kept', { money: money(saved) }));
+    if (mins >= 1) parts.push(t('{time} reclaimed', { time: human(mins * 60000) }));
+  }
+  if (state.good.length) {
+    const done = state.good.filter((g) => { const s = gStats(g); return s.doneToday || s.met; }).length;
+    parts.push(tn(state.good.length, '{n} plant', '{n} plants'), t('{n} of {m} watered', { n: done, m: state.good.length }));
+  }
   el.textContent = parts.join('  ·  ');
 }
 
@@ -428,7 +576,7 @@ function tick() {
     if (state.settings && effectiveSeason() !== getSeason()) setState(state);
   }
   updateVisitor(now);
-  state.habits.forEach((h) => updateCard(h, now));
+  allItems().forEach((h) => updateCard(h, now));
   Garden.tick(now);
   updateSummary(now);
   checkStages(now);
@@ -450,7 +598,23 @@ function checkStages(now) {
     if (prev === undefined || idx < prev) { stagesSeen[h.id] = idx; dirty = true; }
     else if (idx > prev) { stagesSeen[h.id] = idx; dirty = true; celebrate(h, idx); }
   }
+  for (const g of state.good) {
+    const idx = gStats(g).grow.index, prev = stagesSeen[g.id];
+    if (prev === undefined || idx < prev) { stagesSeen[g.id] = idx; dirty = true; }
+    else if (idx > prev) { stagesSeen[g.id] = idx; dirty = true; celebrateGood(g, idx); }
+  }
   if (dirty) LS.set('stages', stagesSeen);
+}
+
+function celebrateGood(g, idx) {
+  toast({ art: plantArt(g, { backdrop: false, zoom: true }), title: t('{name} grew', { name: g.name }), text: t('Stage {n} · {stage}', { n: idx, stage: t(GROW[idx].name) }), small: true });
+  const c = cards.get(g.id);
+  if (c) { c.el.classList.remove('hop'); void c.el.offsetWidth; c.el.classList.add('hop'); }
+  if (g.id === selected()?.id && $('.bench-card')) {
+    const card = $('.bench-card');
+    card.classList.remove('levelup'); void card.offsetWidth; card.classList.add('levelup');
+    confetti($('.bench-tree'), ['#9dbb72', '#e892a8', '#f4d35e', '#a5c57a']);
+  }
 }
 
 function celebrate(h, idx) {
@@ -504,6 +668,74 @@ function rewardText(a) {
 function openCareFor(id) {
   const h = state.habits.find((x) => x.id === id);
   if (h) Care.openCare(h);
+}
+
+// ---------- garden sounds (per device) ----------
+const SOUND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const SOUND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m16 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+let soundWant = LS.get('sound', 'off') === 'on';
+function soundScene() {
+  const g = state.garden || {}, types = new Set((g.items || []).map((it) => it.type));
+  Sound.setScene({
+    water: (g.streams || []).length > 0 || ['koi', 'basin', 'shishi'].some((k) => types.has(k)),
+    shishi: types.has('shishi'), season: effectiveSeason() || 'summer', night: g.scene === 'night',
+  });
+}
+function soundUi() {
+  const b = $('#soundBtn');
+  b.hidden = !Sound.supported();
+  b.innerHTML = soundWant ? SOUND_ON : SOUND_OFF;
+  b.setAttribute('aria-pressed', soundWant);
+  b.title = soundWant ? t('Garden sounds on – tap to mute') : t('Garden sounds');
+  b.classList.toggle('on', soundWant);
+}
+async function setSound(on, announceIt = false) {
+  soundWant = on;
+  LS.set('sound', on ? 'on' : 'off');
+  soundUi();
+  soundScene();
+  const ok = await Sound.setEnabled(on);
+  if (on && announceIt && ok) toast({ title: t('Garden sounds on'), text: t('Wind, water and wind chimes. The volume is under ⚙ Settings.'), small: true });
+}
+Sound.setVolume(LS.get('soundVol', 0.6));
+$('#soundBtn').onclick = () => setSound(!soundWant, true);
+// browsers only allow sound after a tap: if it was on last time, the first tap brings it back
+if (soundWant) {
+  const wake = () => { if (soundWant && !Sound.isOn()) Sound.setEnabled(true); };
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, wake, { once: true, capture: true });
+}
+soundUi();
+{
+  const f = $('#settingsForm');
+  f.soundOn.onchange = () => setSound(f.soundOn.checked);
+  f.soundVol.oninput = () => { LS.set('soundVol', Number(f.soundVol.value)); Sound.setVolume(f.soundVol.value); };
+}
+
+// ---------- year in review ----------
+function openReview(year) {
+  Review.openReview(state, { year, money, human, rewardArt });
+}
+function updateReviewCta() {
+  const el = $('#reviewCta'), year = Review.reviewYear();
+  const show = Review.reviewSeason() && Review.hasYear(state, year) && LS.get('reviewHide', '') !== String(year);
+  el.hidden = !show;
+  if (show) $('#reviewOpen span').textContent = t('Your {year} in the garden – look back', { year });
+}
+$('#reviewOpen').onclick = () => openReview();
+$('#reviewHide').onclick = () => { LS.set('reviewHide', String(Review.reviewYear())); updateReviewCta(); };
+
+// once per season: the New Year decorations are out
+function announceEvent() {
+  const ev = eventActive();
+  if (!ev) return;
+  const d = new Date(), season = `${ev}-${d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear()}`;
+  if (LS.get('eventSeen', '') === season) return;
+  LS.set('eventSeen', season);
+  toast({
+    art: renderItem('kadomatsu'), title: t('New Year in the garden'),
+    text: t('Kadomatsu, lanterns and wish plaques are in your collection until 7 January.'),
+    action: [t('Decorate'), () => { go('garden'); Garden.setEditing(true); }],
+  });
 }
 
 function announce() {
@@ -601,46 +833,88 @@ function buildPalette(selected) {
   }).join('');
 }
 
-function openHabitForm(id = null, presetName = '') {
+function openHabitForm(id = null, presetName = '', kind = null) {
   editId = id;
-  const h = state.habits.find((x) => x.id === id);
+  const existing = findAny(id);
   const f = $('#habitForm');
   f.reset();
-  $('#habitTitle').textContent = h ? t('Tend this tree') : t('Plant a new tree');
-  $('#habitSubmit').textContent = h ? t('Save') : t('Plant');
-  f.name.value = h ? h.name : presetName;
-  f.startedAt.value = toLocalInput(h ? h.startedAt : new Date());
-  f.startedAt.max = toLocalInput(new Date());
-  $('#startLabel').textContent = h ? t('Tracking since') : t('Last time it happened');
-  f.startedAt.closest('label').querySelector('small').textContent = h
-    ? t('When you started tracking. Slips are kept separately.') : t('Leave as now to start fresh.');
-  f.costPerDay.value = h?.costPerDay || '';
-  f.minutesPerDay.value = h?.minutesPerDay || '';
-  f.reason.value = h?.reason || '';
-  const free = ['moss', 'pine', 'maple', 'blossom', 'ginkgo'];
-  buildPalette(h ? h.palette : free[state.habits.length % free.length]);
-  const taken = new Set(state.habits.map((x) => x.name.toLowerCase()));
-  $('#suggestChips').innerHTML = h ? '' : SUGGESTIONS.filter((s) => !taken.has(s.toLowerCase()))
-    .map((s) => `<button type="button" data-fill="${esc(s)}">${esc(s)}</button>`).join('');
+  f.kind.value = existing ? (isGood(existing) ? 'good' : 'quit') : kind === 'good' ? 'good' : 'quit';
+  $('#kindPick').hidden = !!existing;
+  fillHabitForm(existing, presetName);
   $('#habitDlg').showModal();
   if (!presetName) f.name.focus();
 }
 
+// the same form plants a tree (let go) or a good-habit plant (grow)
+function fillHabitForm(existing, presetName = '') {
+  const f = $('#habitForm'), good = f.kind.value === 'good';
+  const h = existing && !isGood(existing) ? existing : null, g = existing && isGood(existing) ? existing : null;
+  $('.only-quit', f).hidden = good;
+  $('.only-good', f).hidden = !good;
+  f.startedAt.required = false;
+  $('#habitTitle').textContent = existing ? (good ? t('Tend this plant') : t('Tend this tree')) : good ? t('Grow a good habit') : t('Plant a new tree');
+  $('#habitSubmit').textContent = existing ? t('Save') : t('Plant');
+  $('#nameLabel').textContent = good ? t('What do you want to do more often?') : t('What are you letting go of?');
+  f.name.placeholder = good ? t('e.g. Reading') : t('e.g. Eating sweets');
+  $('#reasonLabel').textContent = good ? t('Why it matters to me') : t("Why I'm quitting");
+  f.name.value = existing ? existing.name : presetName;
+  f.reason.value = existing?.reason || '';
+  const taken = new Set(allItems().map((x) => x.name.toLowerCase()));
+  $('#suggestChips').innerHTML = existing ? '' : (good ? GOOD_SUGGESTIONS : SUGGESTIONS).filter((s) => !taken.has(s.toLowerCase()))
+    .map((s) => `<button type="button" data-fill="${esc(s)}">${esc(s)}</button>`).join('');
+  if (good) {
+    const plant = g ? g.plant : Object.keys(PLANTS)[state.good.length % 3];
+    $('#plantChoices').innerHTML = Object.keys(PLANTS).map((k) => `<label class="plant-opt"><input type="radio" name="plant" value="${k}" ${k === plant ? 'checked' : ''}>
+      <span class="pa">${plantSample(k)}</span><b>${esc(t(PLANTS[k].name))}</b></label>`).join('');
+    f.per.value = g ? g.per : 'day';
+    f.times.value = g && g.per === 'week' ? g.times : 3;
+    $('.times-wrap', f).hidden = f.per.value !== 'week';
+    const hours = Array.from({ length: 18 }, (_, i) => i + 6);
+    $('#remindAt').innerHTML = `<option value="">${t('No reminder')}</option>` + hours.map((x) => `<option value="${x}">${t('every day at {h}:00', { h: x })}</option>`).join('');
+    f.remindAt.value = g && g.remindAt !== null && g.remindAt !== undefined ? String(g.remindAt) : '';
+    const n = state.settings && state.settings.ntfy;
+    $('#remindHint').textContent = n && n.enabled && n.topic ? t('Only if it is not done yet that day.') : t('Reminders come to your phone once ntfy is set up under ⚙ Settings.');
+  } else {
+    f.startedAt.value = toLocalInput(h ? h.startedAt : new Date());
+    f.startedAt.max = toLocalInput(new Date());
+    $('#startLabel').textContent = h ? t('Tracking since') : t('Last time it happened');
+    f.startedAt.closest('label').querySelector('small').textContent = h
+      ? t('When you started tracking. Slips are kept separately.') : t('Leave as now to start fresh.');
+    f.costPerDay.value = h?.costPerDay || '';
+    f.minutesPerDay.value = h?.minutesPerDay || '';
+    const free = ['moss', 'pine', 'maple', 'blossom', 'ginkgo'];
+    buildPalette(h ? h.palette : free[state.habits.length % free.length]);
+  }
+}
+$$('#kindPick input').forEach((i) => i.onchange = () => fillHabitForm(null, $('#habitForm').name.value));
+$('#habitForm').per.onchange = (e) => { $('.times-wrap', $('#habitForm')).hidden = e.target.value !== 'week'; };
+
 $('#habitForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const f = e.target;
-  const body = {
-    name: f.name.value,
-    startedAt: new Date(f.startedAt.value || Date.now()).toISOString(),
-    palette: f.palette.value,
-    costPerDay: f.costPerDay.value || 0,
-    minutesPerDay: f.minutesPerDay.value || 0,
-    reason: f.reason.value,
-  };
+  const f = e.target, good = f.kind.value === 'good';
+  const before = new Set(allItems().map((x) => x.id));
   try {
-    const s = editId ? await api('habits/' + editId, { method: 'PUT', body }) : await api('habits', { method: 'POST', body });
+    let s;
+    if (good) {
+      const body = { name: f.name.value, plant: f.plant.value, per: f.per.value, times: f.times.value, remindAt: f.remindAt.value === '' ? null : Number(f.remindAt.value), reason: f.reason.value };
+      s = editId ? await api('good/' + editId, { method: 'PUT', body }) : await api('good', { method: 'POST', body });
+    } else {
+      const body = {
+        name: f.name.value,
+        startedAt: new Date(f.startedAt.value || Date.now()).toISOString(),
+        palette: f.palette.value,
+        costPerDay: f.costPerDay.value || 0,
+        minutesPerDay: f.minutesPerDay.value || 0,
+        reason: f.reason.value,
+      };
+      s = editId ? await api('habits/' + editId, { method: 'PUT', body }) : await api('habits', { method: 'POST', body });
+    }
     $('#habitDlg').close();
+    // a new tree or plant goes straight onto the workbench
+    const fresh = [...(s.habits || []), ...(s.good || [])].find((x) => !before.has(x.id));
+    if (fresh) { selId = fresh.id; LS.set('selTree', fresh.id); }
     setState(s);
+    if (fresh) go('trees');
   } catch (err) { alertSoft(err.message); }
 });
 
@@ -684,6 +958,8 @@ $('#relapseForm').addEventListener('submit', async (e) => {
 // ---------- detail ----------
 function openDetail(id) {
   detailId = id;
+  const gd = state.good.find((x) => x.id === id);
+  if (gd) { openGoodDetail(gd); return; }
   const h = state.habits.find((x) => x.id === id);
   if (!h) { $('#detailDlg').close(); return; }
   const now = Date.now();
@@ -755,6 +1031,79 @@ function openDetail(id) {
   else { const cur = p.querySelector('.cur'); if (cur) p.scrollLeft = cur.offsetLeft - p.clientWidth / 2 + cur.offsetWidth / 2; }
 }
 
+let goodCal = null; // month shown in a plant's story
+function openGoodDetail(g) {
+  const s = gStats(g), wasOpen = $('#detailDlg').open;
+  if (!wasOpen || !goodCal || goodCal.id !== g.id) { const d = new Date(); goodCal = { id: g.id, y: d.getFullYear(), m: d.getMonth() }; }
+  const since = dayFmt.format(new Date(g.createdAt || Date.now()));
+  $('#detail').innerHTML = `
+    <div class="detail-head">
+      <div><h2>${esc(g.name)}</h2><p class="reason">${esc(goodGoal(g))}${g.reason ? ' · ' + esc(quote(g.reason)) : ''}</p></div>
+      <button class="close" data-close aria-label="${t('Close')}">×</button>
+    </div>
+    <div class="detail-grid">
+      <div>
+        <div class="detail-tree">${plantArt(g, { title: g.name })}</div>
+        <div class="detail-stage"><b>${t('Stage {n} of {max} · {stage}', { n: s.grow.index, max: MAX_GROW, stage: t(s.grow.name) })}</b>
+          <span>${s.grow.next ? tn(s.grow.remaining, '“{stage}” after {n} more check', '“{stage}” after {n} more checks', { stage: t(s.grow.next.name) }) : t('Fully grown')}</span></div>
+      </div>
+      <div>
+        <div class="stats">
+          <div class="stat"><b>${s.streak}</b><span>${s.unit === 'week' ? t('Weeks in a row') : t('Days in a row')}</span></div>
+          <div class="stat"><b>${s.best}</b><span>${t('Best streak')}</span></div>
+          <div class="stat"><b>${s.total}</b><span>${t('Checks')}</span></div>
+          <div class="stat"><b>${esc(since)}</b><span>${t('Growing since')}</span></div>
+        </div>
+        <div class="section-title">${t('Calendar')}</div>
+        <div id="gCal"></div>
+      </div>
+    </div>
+    <div class="section-title">${t('Growth path')}</div>
+    <div class="path" id="dPath">${GROW.map((st, i) => `<div class="st ${i < s.grow.index ? 'past' : i === s.grow.index ? 'cur' : 'future'}" title="${esc(t(st.name))}">
+      ${renderPlant(g.id, g.plant, i, { backdrop: false, zoom: true })}
+      <span class="st-n">${i}</span><span class="st-name">${esc(t(st.name))}</span><span class="st-at">${i ? tn(st.at, '{n} check', '{n} checks') : t('start|path')}</span></div>`).join('')}</div>
+    <div class="buttons" style="justify-content:space-between">
+      <div><button class="link" id="dDelete">${t('Remove plant')}</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="dEdit">${t('Edit')}</button>
+        <button class="${s.doneToday ? '' : 'primary'}" id="dCheck">${s.doneToday ? t('✓ Done today – undo') : t('💧 Done today')}</button></div>
+    </div>`;
+  const drawCal = () => {
+    $('#gCal').innerHTML = Cal.monthHTML(state, Cal.buildIndex(state), { y: goodCal.y, m: goodCal.m, filter: g.id, compact: true });
+    $$('#gCal [data-month]').forEach((b) => b.onclick = () => { const d = new Date(goodCal.y, goodCal.m + Number(b.dataset.month), 1); goodCal.y = d.getFullYear(); goodCal.m = d.getMonth(); drawCal(); });
+  };
+  drawCal();
+  $('#dEdit').onclick = () => openHabitForm(g.id);
+  $('#dCheck').onclick = () => checkGood(g, dayKey(), !s.doneToday);
+  $('#dDelete').onclick = async () => {
+    if (!confirm(t('Remove “{name}” and its whole history? Achievements you earned stay.', { name: g.name }))) return;
+    const st = await api('good/' + g.id, { method: 'DELETE' });
+    $('#detailDlg').close();
+    setState(st);
+  };
+  if (!wasOpen) $('#detailDlg').showModal();
+  const p = $('#dPath'), cur = p.querySelector('.cur');
+  if (cur) p.scrollLeft = cur.offsetLeft - p.clientWidth / 2 + cur.offsetWidth / 2;
+}
+
+// ---------- calendar view ----------
+const calView = { y: new Date().getFullYear(), m: new Date().getMonth(), filter: LS.get('calFilter', 'all'), sel: dayKey() };
+function showCalendar() {
+  const el = $('#calendar');
+  const idx = Cal.buildIndex(state), items = allItems();
+  if (calView.filter !== 'all' && !findAny(calView.filter)) calView.filter = 'all';
+  const chips = items.length > 1 ? `<div class="ins-filter" role="tablist">${[['all', t('Everything')], ...items.map((h) => [h.id, h.name])]
+    .map(([id, name]) => `<button class="chip ${calView.filter === id ? 'on' : ''}" data-cf="${esc(id)}">${esc(name)}</button>`).join('')}</div>` : '';
+  el.innerHTML = `<div class="ach-head"><div><h2>${t('Calendar')}</h2><p class="muted">${t('Every day of your garden at a glance. Tap a day for details.')}</p></div>
+      <button class="pill" data-cal-today>${t('Today')}</button></div>
+    ${chips}
+    <div class="cal-wrap">${Cal.monthHTML(state, idx, { y: calView.y, m: calView.m, filter: calView.filter, sel: calView.sel })}
+      <aside class="cal-day">${Cal.dayHTML(state, idx, calView.sel, { filter: calView.filter })}</aside></div>`;
+  $$('[data-cf]', el).forEach((b) => b.onclick = () => { calView.filter = b.dataset.cf; LS.set('calFilter', calView.filter); showCalendar(); });
+  $$('[data-month]', el).forEach((b) => b.onclick = () => { const d = new Date(calView.y, calView.m + Number(b.dataset.month), 1); calView.y = d.getFullYear(); calView.m = d.getMonth(); showCalendar(); });
+  $$('.cal-grid [data-day]', el).forEach((b) => b.onclick = () => { calView.sel = b.dataset.day; showCalendar(); });
+  $('[data-cal-today]', el).onclick = () => { const d = new Date(); calView.y = d.getFullYear(); calView.m = d.getMonth(); calView.sel = dayKey(); showCalendar(); };
+}
+
 function updateDetailLive(now) {
   const h = state.habits.find((x) => x.id === detailId);
   if (!h) return;
@@ -787,10 +1136,11 @@ function updateDetailLive(now) {
 function alertSoft(msg) { if (msg !== 'locked') alert(msg); }
 
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-close],[data-suggest],[data-fill]');
+  const t = e.target.closest('[data-close],[data-suggest],[data-suggest-good],[data-fill]');
   if (!t) return;
   if (t.dataset.close !== undefined) t.closest('dialog').close();
   if (t.dataset.suggest) openHabitForm(null, t.dataset.suggest);
+  if (t.dataset.suggestGood) openHabitForm(null, t.dataset.suggestGood, 'good');
   if (t.dataset.fill) $('#habitForm').name.value = t.dataset.fill;
 });
 $$('dialog:not(#loginDlg)').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
@@ -841,6 +1191,9 @@ function openSettings() {
   const f = $('#settingsForm'), st = state.settings || {}, n = st.ntfy || {};
   f.lang.value = st.lang || 'auto';
   f.season.value = st.season || 'auto';
+  $('#soundGroup').hidden = !Sound.supported();
+  f.soundOn.checked = soundWant;
+  f.soundVol.value = LS.get('soundVol', 0.6);
   const now = seasonOf(new Date());
   $('#seasonNow').textContent = t({ winter: 'It is winter right now – snow on the leaf pads.', spring: 'It is spring right now – fresh buds.', summer: 'It is summer right now – lush green.', autumn: 'It is autumn right now – golden leaves.' }[now]);
   f.enabled.checked = !!n.enabled;
@@ -889,7 +1242,9 @@ $('#settingsForm').addEventListener('submit', async (e) => {
 
 // ---------- backup ----------
 const snapFmt = new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' });
-const contents = (s) => [tn(s.trees, '{n} tree', '{n} trees'), tn(s.slips, '{n} slip', '{n} slips'), tn(s.achievements, '{n} achievement', '{n} achievements')].join(' · ');
+const contents = (s) => [tn(s.trees, '{n} tree', '{n} trees'), tn(s.slips, '{n} slip', '{n} slips'),
+  s.plants ? tn(s.plants, '{n} plant', '{n} plants') : '', s.plants ? tn(s.checks || 0, '{n} check', '{n} checks') : '',
+  tn(s.achievements, '{n} achievement', '{n} achievements')].filter(Boolean).join(' · ');
 const REPLACE_NOTE = 'Your current garden will be replaced. A snapshot of it stays on your server, so you can go back.';
 
 function download(href) {
@@ -926,7 +1281,8 @@ function afterRestore(s) {
   setState(s);
   $('#settingsDlg').close();
   if (applyLang((s.settings && s.settings.lang) || 'auto')) return;
-  toast({ title: t('Backup restored'), text: contents({ trees: s.habits.length, slips: s.habits.reduce((a, h) => a + h.relapses.length, 0), achievements: Object.keys(s.achievements).length }), small: true });
+  const good = s.good || [];
+  toast({ title: t('Backup restored'), text: contents({ trees: s.habits.length, slips: s.habits.reduce((a, h) => a + h.relapses.length, 0), plants: good.length, checks: good.reduce((a, g) => a + g.checks.length, 0), achievements: Object.keys(s.achievements).length }), small: true });
 }
 
 $('#backupDownload').onclick = () => download('/api/backup');
@@ -966,7 +1322,7 @@ Garden.initGarden($('#view-garden'), {
 });
 
 (async function init() {
-  go(['garden', 'trees', 'achievements', 'insights'].includes(view) ? view : 'garden');
+  go(['garden', 'trees', 'calendar', 'achievements', 'insights'].includes(view) ? view : 'garden');
   const s = await api('session');
   if (s.lang && s.lang !== LS.get('lang', 'auto') && applyLang(s.lang)) return;
   currency = s.currency || 'EUR';

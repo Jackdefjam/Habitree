@@ -39,10 +39,12 @@
     <nav class="tabs" aria-label="Views">
       <button class="tab" data-view="garden">Garden<i class="dot" hidden></i></button>
       <button class="tab" data-view="trees">Trees</button>
+      <button class="tab" data-view="calendar">Calendar</button>
       <button class="tab" data-view="achievements">Achievements <span class="count" id="achCount"></span></button>
       <button class="tab" data-view="insights">Insights</button>
     </nav>
     <div class="actions">
+      <button class="ghost icon-btn" id="soundBtn" title="Garden sounds" aria-label="Garden sounds" aria-pressed="false" hidden></button>
       <button class="ghost icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8.1 4.6-.1-2.2 2-1.6-2-3.5-2.4.9-1.8-1.1L15.4 3h-4l-.4 2.6-1.8 1.1-2.4-.9-2 3.5 2 1.6-.1 2.2-2 1.6 2 3.5 2.4-.9 1.8 1.1.4 2.6h4l.4-2.6 1.8-1.1 2.4.9 2-3.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
       <button class="ghost" id="logoutBtn" hidden>Lock</button>
       <button class="primary" id="addBtn">+ Plant</button>
@@ -50,10 +52,12 @@
   </header>
 
   <p class="summary" id="summary"></p>
+  <div class="review-cta" id="reviewCta" hidden><div><button class="rc-open" id="reviewOpen"><b>✦</b><span></span></button><button class="rc-hide" id="reviewHide" aria-label="Hide">×</button></div></div>
 
   <section class="view" id="view-garden" hidden></section>
   <section class="view" id="view-trees" hidden><div id="trees" class="trees" aria-live="polite"></div></section>
   <section class="view" id="view-achievements" hidden><div id="ach"></div></section>
+  <section class="view" id="view-calendar" hidden><div id="calendar"></div></section>
   <section class="view" id="view-insights" hidden><div id="insights"></div></section>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
@@ -62,27 +66,51 @@
   <dialog id="habitDlg">
     <form method="dialog" id="habitForm" class="sheet">
       <h2 id="habitTitle">Plant a new tree</h2>
-      <label><span>What are you letting go of?</span>
+      <div class="kind-pick" id="kindPick" role="radiogroup">
+        <label class="kind"><input type="radio" name="kind" value="quit" checked><span><b>🌳 Let go</b><small>A tree grows with every moment without it</small></span></label>
+        <label class="kind"><input type="radio" name="kind" value="good"><span><b>🌱 Grow</b><small>A plant grows with every day you do it</small></span></label>
+      </div>
+      <label><span id="nameLabel">What are you letting go of?</span>
         <input name="name" required maxlength="60" placeholder="e.g. Eating sweets" autocomplete="off">
       </label>
       <div class="chips" id="suggestChips"></div>
-      <label><span id="startLabel">Last time it happened</span>
-        <input name="startedAt" type="datetime-local">
-        <small>Leave as now to start fresh.</small>
-      </label>
-      <fieldset class="palette">
-        <legend>Leaves</legend>
-        <div id="paletteChoices"></div>
-      </fieldset>
-      <div class="row">
-        <label><span>Cost per day (<b class="cur"></b>)</span>
-          <input name="costPerDay" type="number" min="0" step="0.01" placeholder="0">
+      <div class="only-quit">
+        <label><span id="startLabel">Last time it happened</span>
+          <input name="startedAt" type="datetime-local">
+          <small>Leave as now to start fresh.</small>
         </label>
-        <label><span>Minutes per day</span>
-          <input name="minutesPerDay" type="number" min="0" step="1" placeholder="0">
+        <fieldset class="palette">
+          <legend>Leaves</legend>
+          <div id="paletteChoices"></div>
+        </fieldset>
+        <div class="row">
+          <label><span>Cost per day (<b class="cur"></b>)</span>
+            <input name="costPerDay" type="number" min="0" step="0.01" placeholder="0">
+          </label>
+          <label><span>Minutes per day</span>
+            <input name="minutesPerDay" type="number" min="0" step="1" placeholder="0">
+          </label>
+        </div>
+      </div>
+      <div class="only-good" hidden>
+        <fieldset class="plant-pick">
+          <legend>Plant type</legend>
+          <div id="plantChoices"></div>
+        </fieldset>
+        <div class="row">
+          <label><span>Goal</span>
+            <select name="per"><option value="day">Every day</option><option value="week">A few times a week</option></select>
+          </label>
+          <label class="times-wrap"><span>How many times a week</span>
+            <input name="times" type="number" min="1" max="7" step="1" value="3">
+          </label>
+        </div>
+        <label><span>Reminder on your phone <small>· optional</small></span>
+          <select name="remindAt" id="remindAt"></select>
+          <small id="remindHint"></small>
         </label>
       </div>
-      <label><span>Why I'm quitting <small>· optional reminder</small></span>
+      <label><span><span id="reasonLabel">Why I'm quitting</span> <small>· optional reminder</small></span>
         <textarea name="reason" maxlength="280" rows="2"></textarea>
       </label>
       <div class="buttons">
@@ -255,6 +283,12 @@
         </label>
       </div>
       <small class="muted small" id="seasonNow"></small>
+      <fieldset class="set-group" id="soundGroup">
+        <legend>Garden sounds</legend>
+        <label class="check"><input type="checkbox" name="soundOn"> <span>Wind, water and wind chimes – quietly in the background</span></label>
+        <label class="vol"><span>Volume</span><input type="range" name="soundVol" min="0" max="1" step="0.05"></label>
+        <small>Only on this device. What you hear follows your garden: water if it has a stream or a pond, the shishi-odoshi if you placed one, birds in spring and summer.</small>
+      </fieldset>
       <fieldset class="set-group">
         <legend>Reminders on your phone (ntfy)</legend>
         <label class="check"><input type="checkbox" name="enabled"> <span>Send notifications</span></label>

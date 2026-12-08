@@ -6,7 +6,7 @@
     - Habitree:
         icon: http://{{HOMEPAGE_VAR_NAS}}:6620/icon.svg
         href: http://{{HOMEPAGE_VAR_NAS}}:6620
-        description: Gewohnheiten loslassen im Bonsai-Garten
+        description: Loslassen und aufbauen im Bonsai-Garten
         server: nas
         container: habitree
         widget:
@@ -21,6 +21,8 @@
               label: Längste Serie
             - field: needCare
               label: Brauchen Pflege
+            - field: plantsDone
+              label: Heute gegossen
             - field: achievements
               label: Erfolge
 
