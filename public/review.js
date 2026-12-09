@@ -53,7 +53,7 @@ export function yearStats(state, year, now = Date.now()) {
     trees: 0, newTrees: 0, plants: 0, newPlants: 0,
     best: null, money: 0, minutes: 0, cleanMs: 0, slips: 0, comebacks: 0, stagesUp: 0, top: null,
     monthSlips: Array(12).fill(0), monthTracked: Array(12).fill(false), quiet: null,
-    checks: 0, plantBest: null, plantTop: null, ach: [], careDays: 0, orders: 0, stars: 0,
+    checks: 0, plantBest: null, plantTop: null, ach: [], careDays: 0, orders: 0, stars: 0, urges: 0,
   };
   for (const h of state.habits) {
     const start = ts(h.startedAt);
@@ -80,6 +80,7 @@ export function yearStats(state, year, now = Date.now()) {
       }
     });
     for (let m = new Date(Math.max(start, Y0)).getMonth(); m <= new Date(Y1 - 1).getMonth(); m++) S.monthTracked[m] = true;
+    S.urges += (h.urges || []).filter((u) => inYear(ts(u.at))).length;
     S.money += ((h.costPerDay || 0) * mine) / DAY;
     S.minutes += ((h.minutesPerDay || 0) * mine) / DAY;
     S.cleanMs += mine;
@@ -329,6 +330,7 @@ function build() {
         : S.comebacks ? tn(S.comebacks, 'And you got back up – {n} time it turned into a new streak of a week or more.', 'And you got back up – {n} times it turned into a new streak of a week or more.')
         : t('Every slip is part of the path. Each one was followed by a fresh start.')}</p>
       ${S.slips ? `<div class="rv-months">${bars}</div>` : ''}
+      ${S.urges ? `<p class="rv-sub">${tn(S.urges, 'With the SOS button you rode out {n} craving.', 'With the SOS button you rode out {n} cravings.')}</p>` : ''}
       ${S.quiet ? `<p class="rv-sub">${S.quiet.n ? t('Quietest month: {month} with only {n}.', { month: esc(mf.format(new Date(year, S.quiet.m, 1))), n: S.quiet.n }) : t('Quietest month: {month} – not a single slip.', { month: esc(mf.format(new Date(year, S.quiet.m, 1))) })}</p>` : ''}`);
   }
 

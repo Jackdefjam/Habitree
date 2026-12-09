@@ -208,17 +208,33 @@ export const ITEMS = {
   flowerbed: { name: 'Iris bed', w: 10 },
   birdhouse: { name: 'Bird house', w: 5 },
   daruma:    { name: 'Daruma', w: 4.2 },
+  // rewards for riding out cravings and for the festivals
+  windbell:  { name: 'Wind chime', w: 3.6 },
+  ripples:   { name: 'Raked circle', w: 9 },
+  wagasa:    { name: 'Paper parasol', w: 7 },
+  paperboat: { name: 'Paper boat', w: 4 },
+  usagi:     { name: 'Moon rabbit', w: 3.6 },
   // New Year: only between Christmas and 7 January (see EVENTS)
   kadomatsu: { name: 'Kadomatsu', w: 5.5, event: 'newyear' },
   kagami:    { name: 'Kagami mochi', w: 4.2, event: 'newyear' },
   ema:       { name: 'Wish plaques', w: 7, event: 'newyear' },
   lanterns:  { name: 'Lantern string', w: 14, event: 'newyear' },
+  // cherry blossom, Tanabata, moon viewing: each only in its own weeks
+  hanamimat: { name: 'Picnic blanket', w: 9, event: 'hanami' },
+  bonbori:   { name: 'Blossom lanterns', w: 7, event: 'hanami' },
+  sasa:      { name: 'Wish bamboo', w: 6, event: 'tanabata' },
+  streamers: { name: 'Paper streamers', w: 5.5, event: 'tanabata' },
+  dango:     { name: 'Moon dumplings', w: 4.2, event: 'tsukimi' },
+  susuki:    { name: 'Pampas grass', w: 4.6, event: 'tsukimi' },
 };
 
 // ---------- seasonal events ----------
 // from / to: [month, day], both inclusive, local time; the window may cross the new year
 export const EVENTS = {
-  newyear: { name: 'New Year', from: [12, 24], to: [1, 7] },
+  newyear:  { name: 'New Year', from: [12, 24], to: [1, 7] },
+  hanami:   { name: 'Cherry blossom', from: [3, 25], to: [4, 15] },
+  tanabata: { name: 'Tanabata', from: [7, 1], to: [7, 10] },
+  tsukimi:  { name: 'Moon viewing', from: [9, 15], to: [10, 5] },
 };
 export function eventActive(date = new Date()) {
   const md = (date.getMonth() + 1) * 100 + date.getDate();
@@ -350,7 +366,12 @@ export function context(state, now) {
     good: (state.good || []).length,
     checks: (state.good || []).reduce((a, g) => a + (g.checks || []).length, 0),
     goodBest: (state.good || []).reduce((m, g) => Math.max(m, goodStats(g, dayKey(new Date(now))).best), 0),
-    eventItems: ((state.garden && state.garden.items) || []).filter((it) => isEventItem(it.type)).length,
+    eventPlaced: ((state.garden && state.garden.items) || []).reduce((m, it) => {
+      const ev = ITEMS[it.type] && ITEMS[it.type].event;
+      if (ev) m[ev] = (m[ev] || 0) + 1;
+      return m;
+    }, {}),
+    urges: hs.reduce((a, x) => a + (x.h.urges || []).length, 0),
   };
 }
 
@@ -432,6 +453,10 @@ export const ACHIEVEMENTS = [
     } },
   { id: 'reflect', cat: 'Resilience', name: 'Reflection', desc: 'Note what led to five slips', reward: { item: 'tea' }, unit: 'count',
     check: (c) => ({ value: c.notes, target: 5 }) },
+  { id: 'urge1', cat: 'Resilience', name: 'Weathered the storm', desc: 'Ride out a craving with the SOS button', reward: { item: 'windbell' }, unit: 'count',
+    check: (c) => ({ value: c.urges, target: 1 }) },
+  { id: 'urge10', cat: 'Resilience', name: 'Urge surfer', desc: 'Ride out ten cravings with the SOS button', reward: { item: 'ripples' }, unit: 'count',
+    check: (c) => ({ value: c.urges, target: 10 }) },
 
   total('total100h', 'Hundred hours', 100 * HOUR, '100 hours', 'chochin'),
   total('total30d', 'Thirty days of calm', 30 * DAY, '30 days', 'cherry'),
@@ -463,7 +488,13 @@ export const ACHIEVEMENTS = [
     check: (c) => ({ value: c.trims, target: 100 }) },
 
   { id: 'newyear', cat: 'Garden', name: 'New Year in the garden', desc: 'Place a New Year decoration (only between 24 December and 7 January)', reward: { item: 'daruma' }, unit: 'count', event: 'newyear',
-    check: (c) => ({ value: c.eventItems, target: 1 }) },
+    check: (c) => ({ value: c.eventPlaced.newyear || 0, target: 1 }) },
+  { id: 'hanami', cat: 'Garden', name: 'Under the blossoms', desc: 'Place a cherry blossom decoration (only between 25 March and 15 April)', reward: { item: 'wagasa' }, unit: 'count', event: 'hanami',
+    check: (c) => ({ value: c.eventPlaced.hanami || 0, target: 1 }) },
+  { id: 'tanabata', cat: 'Garden', name: 'Wishes on bamboo', desc: 'Place a Tanabata decoration (only between 1 and 10 July)', reward: { item: 'paperboat' }, unit: 'count', event: 'tanabata',
+    check: (c) => ({ value: c.eventPlaced.tanabata || 0, target: 1 }) },
+  { id: 'tsukimi', cat: 'Garden', name: 'Moon viewing', desc: 'Place a moon viewing decoration (only between 15 September and 5 October)', reward: { item: 'usagi' }, unit: 'count', event: 'tsukimi',
+    check: (c) => ({ value: c.eventPlaced.tsukimi || 0, target: 1 }) },
 
   { id: 'designer', cat: 'Mastery', name: 'Garden designer', desc: 'Place 10 decorations in your garden', reward: { item: 'cairn' }, unit: 'count',
     check: (c) => ({ value: c.items, target: 10 }) },

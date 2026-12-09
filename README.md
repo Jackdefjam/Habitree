@@ -16,11 +16,11 @@ blossoms → deadwood → a paper crane → golden leaves. The pot is upgraded f
 **Garden** – a cut-paper diorama with all your trees. Tap *Arrange garden* to drag trees
 and decorations around (further back = smaller), flip them, or put them away.
 
-**42 achievements** in eight groups (streaks, growing, garden, care, resilience, time, money
-kept, mastery). Each one unlocks something: more than 30 garden decorations (stone lantern, red
+**47 achievements** in eight groups (streaks, growing, garden, care, resilience, time, money
+kept, mastery). Each one unlocks something: around 40 garden decorations (stone lantern, red
 bridge, pagoda, torii, koi pond, tea house, moon gate, lucky cat, paper crane, watering can,
-iris bed, bird house, daruma …), streams, five horizons or one of four extra leaf colours.
-Achievements are permanent – a slip never takes them away.
+iris bed, bird house, daruma, wind chime, paper parasol, moon rabbit …), streams, five horizons
+or one of four extra leaf colours. Achievements are permanent – a slip never takes them away.
 
 **Good habits** – you don't only let go, you also build something: training, reading, early to
 bed … *+ Plant → Grow* gives the habit its own plant – a moss ball (kokedama), bamboo or a lotus
@@ -34,26 +34,54 @@ and can remind you on your phone at a chosen hour (only if it is not done yet).
 ![A good habit: the moss ball](docs/good.jpg)
 
 **Calendar** – a month view of every day: clean days, slips, which good habits were done,
-achievements. Tap a day to see what happened (slip times and triggers, the day of each streak,
-new stages, care, visitor orders); filter by one tree or plant.
+achievements. Tap a day to see what happened (slip times and triggers, cravings ridden out, the
+day of each streak, new stages, care, visitor orders); filter by one tree or plant.
 
 ![Calendar](docs/calendar.jpg)
 
 **Year in review** – from December to the end of January a ribbon invites you to look back
 (any time under *Insights*): pages to leaf through with your longest streak, money kept and
-time reclaimed, slips and the quietest month, the whole year day by day, checks, achievements
+time reclaimed, slips, cravings ridden out and the quietest month, the whole year day by day, checks, achievements
 and care – and a **time-lapse** of a tree growing from seed to today, with every shaping you
 gave it and the seasons it went through. The time-lapse can be saved as a video (it shows the
 tree, the stages and the dates, no names).
 
 ![Year in review](docs/review.jpg)
 
-**New Year** – between 24 December and 7 January the collection holds seasonal decorations:
-kadomatsu, kagami mochi, wish plaques (ema) and a lantern string. They are packed away after
-the 7th and come back next year; on New Year's Eve from 6 pm until the end of 1 January paper
-fireworks rise over the horizon.
+**SOS button** – when a craving hits, tap *Craving? Breathe with me* on the workbench (or
+*SOS* in a tree's story). Ten quiet minutes with a breathing ring (in 4 · hold 4 · out 6), your
+tree up close, your reason, how close the next stage is and what you have kept so far. *The
+craving has passed* counts it as ridden out; *I gave in* opens the slip dialog, no judgement.
+Ridden-out cravings show up in the tree's story, the calendar, the year in review and the weekly
+look back – and two achievements wait for them.
+
+<img src="docs/sos.jpg" width="380" alt="The SOS button">
+
+**Herbarium** – a slip ends a streak, but it never erases it: every streak of a day or more is
+pressed like a leaf and kept – the tree as it looked on its last day, with its length, stage
+and dates. Open it from the workbench (*❧ Herbarium*) or from a tree's story, and filter by tree.
+
+![The herbarium](docs/herbarium.jpg)
+
+**Weekly look back** – on Sunday evening your phone gets the week in numbers: days without a
+slip, checks, new stages, achievements, cravings ridden out and money kept – never a habit
+name. Switch it off or send it right away under ⚙ Settings.
+
+**Festivals** – four times a year the collection holds seasonal decorations. They are packed
+away when the festival ends (they stay where you put them) and come back the next year, and each
+festival has an achievement that can only be earned while it is on:
+- *New Year* (24 December – 7 January): kadomatsu, kagami mochi, wish plaques (ema) and a
+  lantern string; on New Year's Eve from 6 pm until the end of 1 January paper fireworks rise
+  over the horizon.
+- *Cherry blossom* (25 March – 15 April): a picnic blanket and blossom lanterns, while petals
+  drift through the garden.
+- *Tanabata* (1 – 10 July): wish bamboo and paper streamers under the Milky Way.
+- *Moon viewing* (15 September – 5 October): moon dumplings and pampas grass under a big
+  harvest moon.
 
 ![New Year's Eve in the garden](docs/newyear.jpg)
+
+![Cherry blossom, Tanabata and moon viewing](docs/festivals.jpg)
 
 **Garden sounds** – quiet wind with gusts, a wind chime the gusts set ringing, a brook when the
 garden has water, the knock of the shishi-odoshi if you placed one, birds by day in spring and
@@ -98,7 +126,8 @@ your streaks are getting longer, and a tip for your biggest trigger.
 
 **Phone reminders** – via [ntfy](https://ntfy.sh): when a tree needs care, reaches a new
 stage, an achievement unlocks, a visitor arrives or a good habit is still open at its reminder
-hour. Quiet hours, and a discreet mode that never shows habit names (on by default).
+hour – and on Sunday evening a look back at your week. Quiet hours, and a discreet mode that
+never shows habit names (on by default).
 
 **English and German** – the whole app, including achievements, the tree's little chats,
 insights and phone reminders, in English or German. It follows the browser by default; pick a
@@ -191,7 +220,9 @@ backup – or answer "Bring it back" when the browser offers its copy.
 3. In the ntfy app: subscribe to the same server and topic.
 
 With `https://ntfy.sh` it works everywhere without setup – anyone who knows the topic could
-read the messages, which is why *Discreet* (no habit names) is on by default.
+read the messages, which is why *Discreet* (no habit names) is on by default. The weekly look
+back on Sunday evening (19:00, or a little earlier if your quiet hours start before that) only
+ever contains numbers.
 To keep everything at home, run ntfy on the NAS as well:
 
 ```yaml

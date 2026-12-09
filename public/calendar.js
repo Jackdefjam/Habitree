@@ -11,9 +11,10 @@ export const PLANT_DOT = { moss: '#6f9150', bamboo: '#b5b84a', lotus: '#e48fa6' 
 export function buildIndex(state) {
   const now = Date.now();
   const by = new Map();
-  const day = (k) => { let d = by.get(k); if (!d) by.set(k, d = { slips: [], checks: [], stages: [], grows: [], ach: [], care: false, orders: [] }); return d; };
+  const day = (k) => { let d = by.get(k); if (!d) by.set(k, d = { slips: [], checks: [], stages: [], grows: [], ach: [], care: false, orders: [], urges: [] }); return d; };
   for (const h of state.habits) {
     for (const r of h.relapses || []) day(dayKey(new Date(r.at))).slips.push({ h, r });
+    for (const u of h.urges || []) day(dayKey(new Date(u.at))).urges.push({ h, u });
     // stages reached: the highest one per habit and day is enough
     for (const s of streaksOf(h, now)) {
       for (let i = 1; i <= MAX_STAGE; i++) {
@@ -49,7 +50,7 @@ const createdDay = (g) => (g.createdAt ? dayKey(new Date(g.createdAt)) : (g.chec
 function dayInfo(state, idx, k, filter, today) {
   const trees = state.habits.filter((h) => filter === 'all' || h.id === filter);
   const plants = (state.good || []).filter((g) => filter === 'all' || g.id === filter);
-  const d = idx.get(k) || { slips: [], checks: [], stages: [], grows: [], ach: [], care: false, orders: [] };
+  const d = idx.get(k) || { slips: [], checks: [], stages: [], grows: [], ach: [], care: false, orders: [], urges: [] };
   const tracked = trees.filter((h) => startDay(h) <= k);
   const slips = d.slips.filter((x) => trees.includes(x.h));
   const checks = d.checks.filter((g) => plants.includes(g));
@@ -59,6 +60,7 @@ function dayInfo(state, idx, k, filter, today) {
     tracked, slips, checks, open,
     clean: tracked.length > 0 && !slips.length && k <= today,
     stages: d.stages.filter((x) => trees.includes(x.h)),
+    urges: d.urges.filter((x) => trees.includes(x.h)),
     grows: d.grows.filter((x) => plants.includes(x.g)),
     ach: filter === 'all' ? d.ach : [], care: filter === 'all' && d.care, orders: filter === 'all' ? d.orders : [],
     started: trees.length + plants.length === 0 ? false : (tracked.length > 0 || plants.some((g) => createdDay(g) <= k)),
@@ -121,6 +123,7 @@ export function dayHTML(state, idx, k, { filter = 'all', today = dayKey(), timeF
         rows.push(`<li class="ev ev-clean"><b>${esc(h.name)}</b><span>${n ? t('clean · day {n} of the streak', { n }) : t('clean')}</span></li>`);
       }
     }
+    for (const x of d.urges) rows.push(`<li class="ev ev-urge"><b>≋ ${esc(x.h.name)}</b><span>${t('rode out a craving')}</span><small>${tf.format(new Date(x.u.at))}${x.u.min ? ' · ' + t('{n} min', { n: x.u.min }) : ''}</small></li>`);
     for (const g of d.checks) rows.push(`<li class="ev ev-done"><b>${esc(g.name)}</b><span>${t('done ✓')}</span></li>`);
     for (const g of d.open) if (!d.future && k < today) rows.push(`<li class="ev ev-open"><b>${esc(g.name)}</b><span>${t('not done')}</span></li>`);
       else if (k === today) rows.push(`<li class="ev ev-open"><b>${esc(g.name)}</b><span>${t('still open today')}</span></li>`);

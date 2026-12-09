@@ -117,6 +117,24 @@ function fireworks(seed) {
   return out;
 }
 
+// Tanabata: the Milky Way as a band of paper stars, the two lovers on either side
+function milkyWay(seed) {
+  const r = rng(seed);
+  let out = `<path d="M-20,262 C420,120 900,70 1620,46 L1620,118 C900,146 420,206 -20,330Z" fill="#ffffff" opacity=".2"/>`;
+  for (let i = 0; i < 80; i++) {
+    const t = r(), x = -20 + t * 1640, y = 296 - t * 220 + (r() - 0.5) * 74, s = 2.4 + r() * 3.6;
+    out += `<path class="fx-twinkle" style="--dur:${f(2 + r() * 4)}s;--del:-${f(r() * 4)}s" d="${star(x, y, s, 4, 0.35)}" fill="${['#fff8e2', '#e2b94f', '#9cc2cc', '#f2b8c6'][i % 4]}"/>`;
+  }
+  return out + `<path d="${star(520, 134, 10, 4, 0.3)}" fill="#fffaf0" filter="url(#pc)"/><path d="${star(990, 232, 9, 4, 0.3)}" fill="#fffaf0" filter="url(#pc)"/>`;
+}
+// moon viewing: a big harvest moon low over the hills – old tales see a rabbit in it (the night scene has its own moon)
+function harvestMoon() {
+  return `<circle cx="330" cy="200" r="118" fill="#fbf1d3" opacity=".5"/>` +
+    `<circle cx="330" cy="200" r="94" fill="#f4e2a6" filter="url(#pcBig)"/>` +
+    `<circle cx="296" cy="168" r="15" fill="#e8d28f" opacity=".55"/><circle cx="364" cy="226" r="21" fill="#e8d28f" opacity=".45"/><circle cx="356" cy="160" r="8" fill="#e8d28f" opacity=".6"/>` +
+    `<path d="M292,246 Q284,214 306,206 Q300,184 308,170 Q316,182 312,204 Q330,200 334,216 Q338,238 314,244Z" fill="#dcc27a" opacity=".5"/>`;
+}
+
 const SCENE = {
   dawn: {
     sky: '#f1e8d6', sand: '#ece2cc', rake: ['#d8cbb0', '#f9f3e7'], grass: ['#7d9a5f', '#94ad74'], hedge: ['#6f8a5b', '#86a06c'],
@@ -178,13 +196,13 @@ const SCENE = {
   },
 };
 
-export function sceneSVG(id = 'dawn', season = null, { fireworks: fw = false } = {}) {
+export function sceneSVG(id = 'dawn', season = null, { fireworks: fw = false, event = null } = {}) {
   const s = SCENE[id] || SCENE.dawn;
   const sea = id === 'sea';
   const snow = season === 'winter';
   const bg = `<svg class="g-bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
     <rect width="${W}" height="${H}" fill="${s.sky}"/>
-    ${s.back()}${fw ? fireworks('ny' + id) : ''}${s.hills()}
+    ${s.back()}${event === 'tsukimi' && id !== 'night' ? harvestMoon() : ''}${event === 'tanabata' ? milkyWay('tb' + id) : ''}${fw ? fireworks('ny' + id) : ''}${s.hills()}
     ${sea ? '' : hedgeS(372, 52, 34, s.hedge[0], 5, snow)}${hedgeS(sea ? 392 : 388, 66, 44, s.hedge[1], 3, snow)}
     <path d="M-20,404 C300,394 600,410 900,400 C1200,392 1400,404 1620,398 L1620,920 L-20,920Z" fill="${s.sand}" filter="url(#pcBig)"/>
     ${rakes(s.rake[0], s.rake[1])}
@@ -195,6 +213,7 @@ export function sceneSVG(id = 'dawn', season = null, { fireworks: fw = false } =
   if (snow) particles = falling(70, 'snow', 'M0,-3 A3,3 0 1,0 0.1,-3Z', ['#ffffff', '#f4f7f8', '#e9eef0']);
   else if (season === 'spring' && !s.fx) particles = butterflies(4, 'bf');
   else if (season === 'autumn' && !s.fx) particles = falling(14, 'aut', LEAF, ['#c4552f', '#de8a3c', '#e9b34d']);
+  if (event === 'hanami' && !snow && id !== 'sakura') particles += falling(26, 'hanami', PETAL, ['#f2b6c3', '#f7cfd7', '#eaa0b1', '#fbe3e8']);
   const fx = particles ? `<svg class="g-fx" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${particles}</svg>` : '';
   return { bg, fx };
 }

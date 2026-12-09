@@ -382,6 +382,116 @@ ART.lanterns = [200, 110, () => {
     `<path d="M10,24 Q100,84 190,24" stroke="${C.ink}" stroke-width="1" fill="none" opacity=".8"/>` + G(out);
 }];
 
+// ---------- rewards for riding out cravings ----------
+ART.windbell = [70, 130, () => gshadow(18, 129, 10, 2.5) + G(
+  fold(rect(15, 16, 5, 114), C.woodL, C.wood) + fold(rect(15, 14, 40, 5), C.woodL, C.wood, 'cpT')) +
+  `<path d="M48,19 L48,36" stroke="${C.ink}" stroke-width="1"/>` + G(
+  fold('M36,54 Q35,34 48,34 Q61,34 60,54Z', '#e6f1f2', '#c3dde2') +
+  `<path d="M38,46 q3,-3 6,0 t6,0 t6,0" stroke="#d6684c" stroke-width="2" fill="none" stroke-linecap="round"/>` +
+  ell(48, 54, 12.5, 2.6, '#b5d2d8') + `<path d="M48,54 L48,70" stroke="${C.ink}" stroke-width=".9"/>` +
+  `<g transform="rotate(4 48 70)">` + fold(rect(43, 70, 10, 34), '#fbf8f1', '#e6dfd1', 'cpL') +
+  `<path d="M46,78 h4 M46,83 h3 M46,88 h4" stroke="${C.ink}" stroke-width=".8" opacity=".6"/></g>`)];
+
+ART.ripples = [180, 70, () => {
+  const sand = ell(90, 52, 86, 17, '#ece3d1') + ell(90, 52, 86, 17, 'none', ' stroke="#ddd0b5" stroke-width="1.2"');
+  return sand + rings(90, 50, [[30, 6.5], [46, 9.5], [62, 12.5], [78, 15]]) + gshadow(90, 51, 20, 3.5) +
+    G(fold('M74,52 L71,38 L80,27 L95,24 L106,33 L109,46 L104,53Z', C.stoneL, C.stone) +
+      P('M80,27 L95,24 L91,33 L82,36Z', C.stoneLL) + P('M106,33 L109,46 L102,42Z', C.stoneD, ' opacity=".5"'));
+}];
+
+// ---------- festival rewards (they stay all year) ----------
+ART.wagasa = [130, 150, () => gshadow(65, 149, 48, 4, 0.12) + G(
+  fold(rect(22, 116, 86, 9), '#d6684c', '#b95038', 'cpT') + fold(rect(26, 125, 6, 24) + rect(98, 125, 6, 24), C.woodL, C.wood) +
+  P(rect(22, 116, 86, 3), '#e98a6c')) + G(
+  `<path d="M66,30 L66,148" stroke="${C.woodD}" stroke-width="3.4"/>` +
+  fold('M8,62 Q66,0 124,62 Q66,52 8,62Z', '#e06a52', '#c4553c') +
+  [18, 34, 50, 66, 82, 98, 114].map((x) => `<path d="M66,14 L${x},${f(60 - Math.abs(x - 66) * 0.06)}" stroke="#f2a48b" stroke-width=".8" opacity=".8"/>`).join('') +
+  P('M8,62 Q66,52 124,62 Q66,57 8,62Z', '#9c3f2c') + `<circle cx="66" cy="14" r="3.4" fill="${C.ink}"/>`)];
+
+ART.paperboat = [90, 70, () => ell(45, 62, 40, 6.5, C.waterL) + ell(45, 62, 40, 6.5, 'none', ` stroke="${C.water}" stroke-width="1.2"`) +
+  gshadow(45, 60, 30, 3) + G(
+  fold('M30,38 L46,6 L62,38Z', '#fbf8f1', '#e6dfd1') + `<path d="M46,6 L46,38" stroke="${C.paperDD}" stroke-width=".8"/>` +
+  fold('M6,38 L84,38 L70,58 L20,58Z', '#f6f1e6', '#ddd4c2', 'cpT') + P('M6,38 L30,38 L24,46Z M84,38 L62,38 L68,46Z', C.paperD))];
+
+ART.usagi = [70, 70, () => gshadow(36, 69, 22, 3) + G(
+  `<g transform="rotate(-14 40 26)">${foldEll(40, 14, 4.6, 14, '#fbf8f1', '#e6dfd1', 'cpL')}${ell(40, 15, 2, 10, '#f2b8c6')}</g>` +
+  `<g transform="rotate(8 48 26)">${foldEll(49, 15, 4.4, 13, '#fbf8f1', '#e6dfd1', 'cpL')}${ell(49, 16, 1.9, 9, '#f2b8c6')}</g>` +
+  foldEll(30, 52, 22, 15, '#fdfbf6', '#e9e2d4', 'cpT') + `<circle cx="9" cy="50" r="5" fill="#fdfbf6"/>` +
+  foldEll(46, 34, 13, 11.5, '#fdfbf6', '#e9e2d4', 'cpT') +
+  `<circle cx="51" cy="32" r="1.9" fill="#c4553c"/><path d="M57,37 q1.5,1 0,2" stroke="#d98d9b" stroke-width="1.2" fill="none"/>` +
+  ell(34, 66, 7, 2.6, '#e9e2d4'))];
+
+// ---------- cherry blossom (25 March – 15 April) ----------
+ART.hanamimat = [190, 80, () => {
+  const petals = [[40, 58], [62, 70], [120, 52], [150, 66], [96, 72], [168, 58]].map(([x, y], i) =>
+    `<ellipse cx="${x}" cy="${y}" rx="3.4" ry="2" fill="${i % 2 ? '#f2b8c6' : '#f8d3dc'}" transform="rotate(${i * 37} ${x} ${y})"/>`).join('');
+  return gshadow(95, 77, 88, 4, 0.12) + G(
+    fold('M8,76 L182,76 L160,40 L30,40Z', '#d6684c', '#bd5940', 'cpT') + `<path d="M30,40 L160,40" stroke="#e98a6c" stroke-width="2"/>`) + petals + G(
+    fold(rect(70, 36, 44, 22), '#3c3634', '#2a2523', 'cpT') + P(rect(70, 36, 44, 4), '#b95038') +
+    `<path d="M74,46 h36 M92,40 v18" stroke="#b95038" stroke-width="1.4"/>` +
+    ell(84, 48, 5, 2.6, '#fbf8f1') + ell(100, 52, 5, 2.6, '#f7ad4a') + ell(102, 44, 4, 2, '#adc283') +
+    foldEll(132, 56, 7, 3, '#fbf8f1', '#e6dfd1') + P('M126,56 L127,49 L137,49 L138,56Z', '#fbf8f1') + ell(132, 49, 5, 1.6, '#d6c6a9') +
+    foldEll(146, 60, 5.5, 2.4, '#fbf8f1', '#e6dfd1') + P('M141,60 L142,54 L150,54 L151,60Z', '#fbf8f1') + ell(146, 54, 4, 1.3, '#d6c6a9') +
+    foldEll(52, 56, 12, 6, '#9cb38b', '#7f9773', 'cpT') + P('M44,50 Q52,40 60,50Z', '#a8bf96') + `<path d="M52,42 v-4" stroke="${C.woodD}" stroke-width="1.6"/>`);
+}];
+
+ART.bonbori = [150, 140, () => {
+  const lamp = (x) => fold(rect(x - 2, 48, 4, 92), C.woodL, C.wood) +
+    `<circle cx="${x}" cy="40" r="16" fill="#fbe3e8" opacity=".35"/>` +
+    P(`M${x - 12},26 L${x + 12},26 L${x + 10},22 L${x - 10},22Z`, C.ink) +
+    fold(`M${x - 11},26 L${x + 11},26 L${x + 12},52 L${x - 12},52Z`, '#fdf3f5', '#f1d6dd') +
+    P(`M${x - 12},52 L${x + 12},52 L${x + 10},56 L${x - 10},56Z`, C.ink) +
+    P(star(x, 39, 5.4, 5, 0.5), '#e48aa0') + `<circle cx="${x}" cy="39" r="1.4" fill="${C.gold}"/>`;
+  const flowers = [44, 60, 75, 90, 106].map((x, i) => { const y = 36 + Math.sin((i / 4) * Math.PI) * 10; return P(star(x, y, 4, 5, 0.55), i % 2 ? '#f8d3dc' : '#f2b8c6') + `<circle cx="${x}" cy="${f(y)}" r="1" fill="${C.gold}"/>`; }).join('');
+  return gshadow(28, 139, 12, 2.5) + gshadow(122, 139, 12, 2.5) +
+    `<path d="M30,34 Q75,52 120,34" stroke="${C.ink}" stroke-width=".9" fill="none" opacity=".7"/>` + G(lamp(28) + lamp(122)) + G(flowers);
+}];
+
+// ---------- Tanabata (1 – 10 July) ----------
+ART.sasa = [100, 170, () => {
+  const cols = ['#d6684c', '#e2b94f', '#6f9cc6', '#87a25f', '#9b8ad6', '#e48aa0'];
+  const strip = (x, y, rot, i) => `<g transform="rotate(${rot} ${x} ${y})"><path d="M${x},${y - 6} v6" stroke="${C.ink}" stroke-width=".6"/>` +
+    fold(rect(x - 3.5, y, 7, 22), cols[i % cols.length], cols[i % cols.length], 'cpL') +
+    `<path d="M${x - 1.5},${y + 5} v12" stroke="#fff" stroke-width=".8" opacity=".55" stroke-dasharray="2 1.5"/></g>`;
+  let leaves = '';
+  [[52, 40, -1], [58, 62, 1], [50, 86, -1], [60, 106, 1], [54, 24, 1]].forEach(([x, y, s]) => {
+    for (let k = 0; k < 3; k++) leaves += P(blade(x, x + s * (22 + k * 6), y - 10 + k * 8, 5, y), k % 2 ? C.bambooD : C.bamboo);
+  });
+  return gshadow(50, 169, 18, 3) + G(
+    `<path d="M48,168 Q52,100 56,8" stroke="${C.bambooD}" stroke-width="5.5" fill="none" stroke-linecap="round"/>` +
+    `<path d="M47.6,168 Q51.6,100 55.6,8" stroke="${C.bambooL}" stroke-width="2" fill="none"/>` +
+    [140, 110, 80, 50].map((y) => `<path d="M${f(49 + (168 - y) * 0.06)},${y} h6" stroke="${C.bambooD}" stroke-width="1.2"/>`).join('') +
+    leaves) + G([[30, 52, 8, 0], [76, 74, -6, 1], [34, 96, 5, 2], [80, 118, -4, 3], [70, 34, -8, 4], [28, 130, 6, 5]].map(([x, y, r, i]) => strip(x, y, r, i)).join('')) +
+    G(fold('M34,168 L66,168 L62,150 L38,150Z', C.stoneL, C.stone));
+}];
+
+ART.streamers = [90, 170, () => {
+  const cols = ['#d6684c', '#e2b94f', '#87a25f', '#6f9cc6', '#9b8ad6'];
+  const tails = cols.map((c, i) => {
+    const x0 = 34 + i * 5, sway = i % 2 ? 6 : -4;
+    return `<path d="M${x0},40 C${x0 + sway},70 ${x0 - sway},96 ${x0 + sway * 1.3},${124 + (i % 3) * 6} L${x0 + 4 + sway * 1.3},${124 + (i % 3) * 6} C${x0 + 4 - sway},96 ${x0 + 4 + sway},70 ${x0 + 4},40Z" fill="${c}"/>`;
+  }).join('');
+  return gshadow(46, 169, 14, 2.5) + G(fold(rect(44, 30, 4.4, 140), C.woodL, C.wood)) + G(tails) + G(
+    foldEll(46, 34, 15, 13, '#f2b8c6', '#e48aa0', 'cpL') + `<path d="M31,34 Q46,26 61,34 M33,40 Q46,46 59,40" stroke="#fbf8f1" stroke-width="1.3" fill="none"/>` +
+    P(star(46, 33, 5, 5, 0.5), C.goldL) + P(rect(32, 46, 28, 3), '#c4553c'));
+}];
+
+// ---------- moon viewing (15 September – 5 October) ----------
+ART.dango = [90, 90, () => gshadow(45, 89, 30, 3.5) + G(
+  fold('M24,89 L66,89 L62,66 L28,66Z', C.woodL, C.wood) + `<path d="M36,80 Q45,72 54,80Z" fill="${C.woodD}"/>` +
+  fold(rect(12, 58, 66, 8), '#d9b98d', '#bf9d70', 'cpT') + P('M18,58 L45,50 L72,58Z', '#fbf8f1') + P('M26,58 L45,53 L64,58Z', '#efe8da')) + G(
+  [[30, 49], [45, 49], [60, 49], [37.5, 37], [52.5, 37], [45, 25]].map(([x, y]) => foldEll(x, y, 7.6, 7.2, '#fdfbf6', '#ebe4d6', 'cpT') + ell(x - 2.4, y - 2.6, 2.6, 1.6, '#ffffff', ' opacity=".8"')).join(''))];
+
+ART.susuki = [80, 150, () => {
+  const plume = (x, y, tx, ty) => fold(`M${x},${y} Q${(x + tx) / 2 - 4},${(y + ty) / 2 - 10} ${tx},${ty} Q${(x + tx) / 2 + 6},${(y + ty) / 2 - 2} ${x + 2},${y}Z`, '#efe5cf', '#d2c29e');
+  return gshadow(38, 149, 16, 3) + G(
+    P(blade(36, 6, 40, 4, 108), C.leafD) + P(blade(40, 74, 52, 4, 108), C.leaf) + P(blade(38, 22, 18, 3, 108), C.leafL)) + G(
+    `<path d="M37,108 Q34,70 26,30 M39,108 Q44,64 58,24 M38,108 Q38,70 40,14" stroke="#b9a77c" stroke-width="1.6" fill="none"/>` +
+    plume(26, 34, 8, 8) + plume(58, 28, 74, 2) + plume(40, 18, 34, -6)) + G(
+    fold('M26,148 L50,148 Q58,128 52,112 L48,104 L28,104 L24,112 Q18,128 26,148Z', '#4b5a6b', '#36414f') + ell(38, 104, 10, 2.4, '#2a323d') +
+    `<path d="M24,120 Q38,126 52,120" stroke="#e2b94f" stroke-width="1.4" fill="none" opacity=".8"/>`);
+}];
+
 export const itemBox = (type) => ART[type] || ART.rock;
 
 export function renderItem(type) {

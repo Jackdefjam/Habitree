@@ -244,6 +244,7 @@ function renderTrees() {
             <div class="stage"><b class="lvl"></b><span class="sname"></span></div>
             <div class="bar"><i></i></div>
             <div class="next"></div>
+            <button class="sos-btn"><span class="sos-ico" aria-hidden="true">≋</span> ${t('Craving? Breathe with me')}</button>
             <div class="bench-actions">
               <button class="act act-care"><span class="ico">✂</span><span>${t('Care')}</span><i class="act-badge" hidden></i></button>
               <button class="act act-shape"><span class="ico">✎</span><span>${t('Shape')}</span></button>
@@ -269,7 +270,7 @@ function renderTrees() {
         </article>
         <button class="nav next" aria-label="${t('Next tree')}">›</button>
       </div>
-      <p class="bench-hint">${t('Tap a tree on the shelf · swipe or use ← → to switch · tap the tree to chat')}</p>
+      <p class="bench-hint"><span class="bh-text">${t('Tap a tree on the shelf · swipe or use ← → to switch · tap the tree to chat')} · </span><button class="link herb-open">❧ ${t('Herbarium')}</button></p>
     </div>`;
     const card = $('.bench-card', wrap);
     $('.prev', wrap).onclick = () => step(-1);
@@ -278,6 +279,8 @@ function renderTrees() {
     $('.act-story', wrap).onclick = () => openDetail(selected().id);
     $('.act-shape', wrap).onclick = () => Studio.openStudio(selected());
     $('.act-slip', wrap).onclick = () => openRelapse(selected().id);
+    $('.sos-btn', wrap).onclick = () => openSOS(selected().id);
+    $('.herb-open', wrap).onclick = () => openHerbarium();
     $('.bubble .pill', wrap).onclick = (e) => { e.stopPropagation(); openCareFor(selected().id); };
     $('.act-check', wrap).onclick = () => { const g = selected(); if (isGood(g)) checkGood(g, dayKey(), !gStats(g).doneToday); };
     $('.act-gstory', wrap).onclick = () => openDetail(selected().id);
@@ -728,18 +731,21 @@ function updateReviewCta() {
 $('#reviewOpen').onclick = () => openReview();
 $('#reviewHide').onclick = () => { LS.set('reviewHide', String(Review.reviewYear())); updateReviewCta(); };
 
-// once per season: the New Year decorations are out
+// once per festival: its decorations are out
+const EVENT_NOTES = {
+  newyear: ['kadomatsu', 'New Year in the garden', 'Kadomatsu, lanterns and wish plaques are in your collection until 7 January.'],
+  hanami: ['bonbori', 'Cherry blossom in the garden', 'A picnic blanket and blossom lanterns are in your collection until 15 April – and petals drift through the garden.'],
+  tanabata: ['sasa', 'Tanabata in the garden', 'Wish bamboo and paper streamers are in your collection until 10 July – and the Milky Way is out.'],
+  tsukimi: ['dango', 'Moon viewing in the garden', 'Moon dumplings and pampas grass are in your collection until 5 October – and a harvest moon rises.'],
+};
 function announceEvent() {
   const ev = eventActive();
-  if (!ev) return;
-  const d = new Date(), season = `${ev}-${d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear()}`;
+  if (!ev || !EVENT_NOTES[ev]) return;
+  const d = new Date(), season = `${ev}-${ev === 'newyear' && d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear()}`;
   if (LS.get('eventSeen', '') === season) return;
   LS.set('eventSeen', season);
-  toast({
-    art: renderItem('kadomatsu'), title: t('New Year in the garden'),
-    text: t('Kadomatsu, lanterns and wish plaques are in your collection until 7 January.'),
-    action: [t('Decorate'), () => { go('garden'); Garden.setEditing(true); }],
-  });
+  const [art, title, text] = EVENT_NOTES[ev];
+  toast({ art: renderItem(art), title: t(title), text: t(text), action: [t('Decorate'), () => { go('garden'); Garden.setEditing(true); }] });
 }
 
 function announce() {
@@ -938,7 +944,15 @@ $('#relapseForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   try {
+    const at = new Date(f.at.value || Date.now()).getTime(), hOld = state.habits.find((x) => x.id === relapseId);
+    const ended = hOld ? Math.max(0, at - currentStart(hOld)) : 0;
     const s = await api(`habits/${relapseId}/relapses`, { method: 'POST', body: { at: new Date(f.at.value).toISOString(), note: f.note.value, tags: $$('#triggerChips .on').map((b) => b.dataset.trigger) } });
+    const pressedId = relapseId;
+    if (ended >= DAY && hOld) setTimeout(() => toast({
+      art: `<div class="toast-pressed">${renderBonsai(hOld.id, stageInfo(ended).index, hOld.palette, { backdrop: false })}</div>`,
+      title: t('Pressed and kept'), text: t('{time} of “{name}” now rest in your herbarium. Your new seed is already in the pot.', { time: human(ended), name: hOld.name }),
+      action: [t('Open herbarium'), () => openHerbarium(pressedId)],
+    }), 1900);
     $('#relapseDlg').close();
     if ($('#detailDlg').open) $('#detailDlg').close();
     // let the leaves fall first
@@ -958,6 +972,95 @@ $('#relapseForm').addEventListener('submit', async (e) => {
     setState(s);
   } catch (err) { alertSoft(err.message); }
 });
+
+// ---------- SOS: ride out a craving ----------
+// Cravings rise and fall like a wave, usually within minutes. Breathe with the tree: 4 in, 4 hold, 6 out.
+const SOS_MIN = 10;
+const BREATH = [['Breathe in', 4], ['Hold', 4], ['Breathe out', 6]];
+let sos = null;
+const clock = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function openSOS(id) {
+  const h = state.habits.find((x) => x.id === id);
+  if (!h) return;
+  const now = Date.now(), ms = now - currentStart(h), info = stageInfo(ms);
+  $('#sosHabit').textContent = h.name;
+  $('#sosArt').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false, zoom: true, style: h.style });
+  const why = [];
+  if (h.reason) why.push(`<p class="sos-reason">${esc(quote(h.reason))}</p>`);
+  why.push(`<p>${esc(t('Your streak: {time} · stage {n}', { time: human(ms), n: info.index }))}${info.next ? '<br>' + esc(t('“{stage}” in {time}', { stage: t(info.next.name), time: human(info.remaining) })) : ''}</p>`);
+  if (h.costPerDay) why.push(`<p>${esc(t('Kept so far: {money}', { money: money((h.costPerDay * ms) / DAY) }))}</p>`);
+  $('#sosWhy').innerHTML = why.join('');
+  sos = { id, started: now, phase: -1 };
+  $('#sosDlg').classList.remove('passed');
+  $('#sosRing').classList.remove('big');
+  $('#sosDlg').showModal();
+  sosTick();
+  sos.timer = setInterval(sosTick, 200);
+}
+function sosTick() {
+  if (!sos) return;
+  const el = Date.now() - sos.started, cycle = BREATH.reduce((a, b) => a + b[1], 0) * 1000;
+  let rest = el % cycle, i = 0;
+  while (rest >= BREATH[i][1] * 1000) { rest -= BREATH[i][1] * 1000; i++; }
+  if (i !== sos.phase) {
+    sos.phase = i;
+    const ring = $('#sosRing');
+    ring.style.transitionDuration = BREATH[i][1] + 's';
+    ring.classList.toggle('big', i < 2); // in: grows, hold: stays, out: shrinks
+  }
+  $('#sosBreath b').textContent = t(BREATH[i][0]);
+  $('#sosBreath span').textContent = String(Math.ceil(BREATH[i][1] - rest / 1000));
+  const left = Math.max(0, SOS_MIN * 60000 - el);
+  $('#sosBar').style.width = `${(100 * Math.min(1, el / (SOS_MIN * 60000))).toFixed(1)}%`;
+  $('#sosLeft').textContent = left ? t('{time} to go – a craving usually fades within minutes.', { time: clock(left) }) : t('Ten minutes – you rode it out.');
+  $('#sosDlg').classList.toggle('passed', !left);
+}
+$('#sosDlg').addEventListener('close', () => { if (sos) clearInterval(sos.timer); sos = null; });
+$('#sosDone').onclick = async () => {
+  if (!sos) return;
+  const id = sos.id, minutes = Math.round((Date.now() - sos.started) / 60000);
+  $('#sosDlg').close();
+  try {
+    const s = await api(`habits/${id}/urges`, { method: 'POST', body: { minutes } });
+    setState(s);
+    const h = s.habits.find((x) => x.id === id), n = ((h && h.urges) || []).length;
+    if (selected()?.id === id && view === 'trees') water();
+    toast({ title: t('Storm weathered'), text: n > 1 ? t('That makes {n} cravings you rode out.', { n }) : t('The first craving you rode out. The next one gets a little easier.'), small: true });
+  } catch (err) { alertSoft(err.message); }
+};
+$('#sosSlip').onclick = () => { const id = sos && sos.id; $('#sosDlg').close(); if (id) openRelapse(id); };
+
+// ---------- herbarium: every streak that ended, pressed and kept ----------
+let herbFilter = 'all';
+function specimens(now = Date.now()) {
+  const out = [];
+  for (const h of state.habits) streaksOf(h, now).slice(0, -1).forEach((s, i) => out.push({ h, i, start: s.start, end: s.end, dur: s.dur, stage: stageInfo(s.dur).index }));
+  return out.sort((a, b) => b.end - a.end);
+}
+function openHerbarium(filter = 'all') {
+  herbFilter = filter;
+  renderHerbarium();
+  if (!$('#herbDlg').open) $('#herbDlg').showModal();
+}
+function renderHerbarium() {
+  const all = specimens(), trees = state.habits.filter((h) => all.some((s) => s.h === h && s.dur >= DAY));
+  if (herbFilter !== 'all' && !trees.some((h) => h.id === herbFilter)) herbFilter = 'all';
+  const list = all.filter((s) => herbFilter === 'all' || s.h.id === herbFilter);
+  const big = list.filter((s) => s.dur >= DAY), small = list.length - big.length;
+  const df = new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+  const tilt = (s) => ((s.h.id.charCodeAt(0) + s.h.id.charCodeAt(s.h.id.length - 1) + s.i * 5) % 7) - 3;
+  $('#herbBody').innerHTML = `
+    ${trees.length > 1 ? `<div class="ins-filter">${[['all', t('All trees')], ...trees.map((h) => [h.id, h.name])]
+      .map(([id, name]) => `<button class="chip ${herbFilter === id ? 'on' : ''}" data-hf="${esc(id)}">${esc(name)}</button>`).join('')}</div>` : ''}
+    ${big.length ? `<div class="herb-grid">${big.map((s) => `<figure class="specimen" style="--tilt:${(tilt(s) * 0.7).toFixed(1)}deg">
+        <div class="sp-art">${renderBonsai(s.h.id, s.stage, s.h.palette, { backdrop: false, zoom: true, season: seasonOf(new Date(s.end)) })}</div>
+        <figcaption><b>${esc(s.h.name)}</b><span>${esc(human(s.dur))} · ${esc(t('stage {n}', { n: s.stage }))}</span>
+          <small>${esc(df.format(new Date(s.start)))} – ${esc(df.format(new Date(s.end)))}</small></figcaption>
+      </figure>`).join('')}</div>`
+    : `<p class="herb-empty">${t('Still empty. When a streak of a day or more ends, its tree is pressed and kept here – so nothing you grew is lost.')}</p>`}
+    ${small ? `<p class="muted small herb-more">${tn(small, '+ {n} shorter streak under a day', '+ {n} shorter streaks under a day')}</p>` : ''}`;
+  $$('[data-hf]', $('#herbBody')).forEach((b) => b.onclick = () => { herbFilter = b.dataset.hf; renderHerbarium(); });
+}
 
 // ---------- detail ----------
 function openDetail(id) {
@@ -994,8 +1097,9 @@ function openDetail(id) {
           <div class="stat"><b>${human(all.reduce((a, b) => a + b, 0) / all.length)}</b><span>${t('Average streak')}</span></div>
           ${h.costPerDay ? `<div class="stat"><b id="dMoney"></b><span>${t('Kept this streak')}</span></div>` : ''}
           ${h.minutesPerDay ? `<div class="stat"><b id="dTime"></b><span>${t('Time reclaimed')}</span></div>` : ''}
+          ${(h.urges || []).length ? `<div class="stat"><b>${h.urges.length}</b><span>${t('Cravings ridden out')}</span></div>` : ''}
         </div>
-        <div class="section-title">${t('Streaks')}</div>
+        <div class="section-title section-row">${t('Streaks')}${all.length > 1 ? `<button class="link" id="dHerb">❧ ${t('In the herbarium')}</button>` : ''}</div>
         <div class="streaks" title="${t('Each bar is one streak, the green one is now')}">
           ${recent.map((s, i) => `<i class="${i === recent.length - 1 ? 'cur' : ''}" style="height:${Math.max(4, (s / max) * 100).toFixed(1)}%"></i>`).join('')}
         </div>
@@ -1009,11 +1113,13 @@ function openDetail(id) {
     <div class="path" id="dPath"></div>
     <div class="buttons" style="justify-content:space-between">
       <div><button class="link" id="dDelete">${t('Remove tree')}</button></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="dEdit">${t('Edit')}</button><button id="dShape">${t('✎ Shape')}</button><button id="dCare">${t('✂ Care')}</button><button class="danger" id="dRelapse">${t('I slipped')}</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="dEdit">${t('Edit')}</button><button id="dShape">${t('✎ Shape')}</button><button id="dCare">${t('✂ Care')}</button><button id="dSOS">≋ ${t('SOS')}</button><button class="danger" id="dRelapse">${t('I slipped')}</button></div>
     </div>`;
 
   $('#dEdit').onclick = () => openHabitForm(id);
   $('#dRelapse').onclick = () => openRelapse(id);
+  $('#dSOS').onclick = () => { $('#detailDlg').close(); openSOS(id); };
+  if ($('#dHerb')) $('#dHerb').onclick = () => openHerbarium(id);
   $('#dCare').onclick = () => { $('#detailDlg').close(); openCareFor(id); };
   $('#dShape').onclick = () => { $('#detailDlg').close(); Studio.openStudio(h); };
   $('#dDelete').onclick = async () => {
@@ -1209,7 +1315,7 @@ function openSettings() {
   if ($('#clearToken')) $('#clearToken').onclick = () => { f.dataset.clearToken = '1'; $('#tokenState').textContent = t('The token will be removed when you save.'); };
   delete f.dataset.clearToken;
   f.appUrl.value = n.appUrl || location.origin;
-  for (const k of ['care', 'stages', 'achievements', 'orders', 'discreet']) f[k].checked = n[k] !== false;
+  for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'discreet']) f[k].checked = n[k] !== false;
   f.quietFrom.value = n.quietFrom ?? 22;
   f.quietTo.value = n.quietTo ?? 8;
   $('#ntfyError').textContent = state.settings.notifyError ? t('Last problem: {msg}', { msg: state.settings.notifyError }) : '';
@@ -1227,7 +1333,7 @@ function settingsBody() {
     ntfy: {
       enabled: f.enabled.checked, url: f.url.value, topic: f.topic.value, appUrl: f.appUrl.value,
       ...(f.token.value ? { token: f.token.value } : {}), ...(f.dataset.clearToken ? { clearToken: true } : {}),
-      care: f.care.checked, stages: f.stages.checked, achievements: f.achievements.checked, orders: f.orders.checked, discreet: f.discreet.checked,
+      care: f.care.checked, stages: f.stages.checked, achievements: f.achievements.checked, orders: f.orders.checked, weekly: f.weekly.checked, discreet: f.discreet.checked,
       quietFrom: +f.quietFrom.value, quietTo: +f.quietTo.value,
     },
   };
@@ -1374,6 +1480,15 @@ $('#backupFile').onchange = async (e) => {
     if (!confirm(ask)) return;
     afterRestore(await api('restore', { method: 'POST', body: data }));
   } catch (err) { $('#backupError').textContent = err.message; }
+};
+$('#ntfyWeekly').onclick = async () => {
+  $('#ntfyTestState').textContent = t('Sending…');
+  try {
+    setState(await api('settings', { method: 'PUT', body: settingsBody() }));
+    await api('notify/weekly', { method: 'POST' });
+    $('#ntfyTestState').textContent = t('Sent – check your phone.');
+    $('#ntfyError').textContent = '';
+  } catch (err) { $('#ntfyTestState').textContent = ''; $('#ntfyError').textContent = err.message; }
 };
 $('#ntfyTest').onclick = async () => {
   $('#ntfyTestState').textContent = t('Sending…');

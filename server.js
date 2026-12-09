@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ITEMS, SCENES, PALETTES, MAX_STAGE, newlyUnlocked, unlockedItems, unlockedPalettes, unlockedScenes, wildOf, currentStart, stageInfo,
   ACHIEVEMENTS, SHAPES, ordersOf, takeOrder, orderAt, cleanStyle, styleIsNatural, potTierFor, streaksOf, achText,
-  PLANTS, goodStats, DAY_RE, addDays, isEventItem,
+  PLANTS, goodStats, DAY_RE, addDays, isEventItem, STAGES, weekOf, parseDay, dayKey,
 } from './public/game.js';
 import { tl, pickLang, acceptLang, durShort, locale, LANGS } from './public/i18n.js';
 
@@ -105,7 +105,7 @@ function normalize(db) {
   db.settings.ntfy = {
     enabled: !!process.env.NTFY_TOPIC, url: process.env.NTFY_URL || 'https://ntfy.sh', topic: process.env.NTFY_TOPIC || '',
     token: process.env.NTFY_TOKEN || '', appUrl: process.env.APP_URL || '',
-    care: true, careAt: 3, stages: true, minStage: 9, achievements: true, orders: true, discreet: true, quietFrom: 22, quietTo: 8,
+    care: true, careAt: 3, stages: true, minStage: 9, achievements: true, orders: true, weekly: true, discreet: true, quietFrom: 22, quietTo: 8,
     ...(db.settings.ntfy || {}),
   };
   db.notify ||= null;
@@ -234,6 +234,10 @@ function importOf(raw) {
     if (style.pot !== null && style.pot > potTierFor(bestStage)) style.pot = null; // pots are earned, as in the studio
     if (!styleIsNatural(style)) out.style = style;
     if (isoOf(h.styleAt)) out.styleAt = isoOf(h.styleAt);
+    const urges = (Array.isArray(h.urges) ? h.urges : []).slice(-3000)
+      .map((x) => (x && isoOf(x.at) ? { at: isoOf(x.at), min: intIn(x.min, 0, 240, 0) } : null)).filter(Boolean)
+      .sort((a, b) => new Date(a.at) - new Date(b.at));
+    if (urges.length) out.urges = urges;
     const hist = (Array.isArray(h.styleHistory) ? h.styleHistory : [])
       .map((v) => (v && isoOf(v.at) ? { at: isoOf(v.at), style: cleanStyle(v.style) } : null))
       .filter((v) => v && !styleIsNatural(v.style)).slice(-12);
@@ -266,7 +270,7 @@ function importOf(raw) {
   // settings come back too – except the ntfy token, which never leaves the server
   const rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {}, rn = rs.ntfy && typeof rs.ntfy === 'object' ? rs.ntfy : {};
   const ntfy = { ...db.settings.ntfy };
-  for (const k of ['enabled', 'care', 'stages', 'achievements', 'orders', 'discreet']) if (typeof rn[k] === 'boolean') ntfy[k] = rn[k];
+  for (const k of ['enabled', 'care', 'stages', 'achievements', 'orders', 'weekly', 'discreet']) if (typeof rn[k] === 'boolean') ntfy[k] = rn[k];
   if (typeof rn.url === 'string' && /^https?:\/\/\S+$/i.test(rn.url)) ntfy.url = rn.url.slice(0, 200);
   if (typeof rn.appUrl === 'string' && (!rn.appUrl || /^https?:\/\/\S+$/i.test(rn.appUrl))) ntfy.appUrl = rn.appUrl.slice(0, 200);
   if (typeof rn.topic === 'string' && (!rn.topic || /^[A-Za-z0-9_-]{1,64}$/.test(rn.topic))) ntfy.topic = rn.topic;
@@ -431,12 +435,14 @@ function localHour(now) {
   try { return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: process.env.TZ || undefined }).format(now)); }
   catch { return new Date(now).getHours(); }
 }
-function quiet(cfg, now) {
+function quietHour(cfg, h) {
   const a = cfg.quietFrom, b = cfg.quietTo;
   if (a == null || b == null || a === b) return false;
-  const h = localHour(now);
   return a < b ? h >= a && h < b : h >= a || h < b;
 }
+function quiet(cfg, now) { return quietHour(cfg, localHour(now)); }
+// the weekly look back goes out on Sunday at 19:00 – or a little earlier if the quiet hours have begun by then
+function weeklyHour(cfg) { for (let h = 19; h >= 12; h--) if (!quietHour(cfg, h)) return h; return 19; }
 function careCycle(h) {
   return h.care && h.care.since && ts(h.care.since) >= currentStart(h) ? h.care.since : String(currentStart(h));
 }
@@ -468,6 +474,40 @@ async function ntfySend(cfg, msgs) {
     });
     if (!res.ok) throw new Error(`ntfy answered ${res.status} ${(await res.text().catch(() => '')).slice(0, 120)}`);
   }
+}
+
+// Sunday evening: a short look back at the week. Numbers only – no habit names, whatever the discreet setting.
+function weeklySummary(L = serverLang(), now = Date.now()) {
+  const T = (k, v) => tl(L, k, v);
+  const day = today(), monday = weekOf(day);
+  const from = parseDay(monday).getTime(), to = now;
+  const inWeek = (iso) => { const t = new Date(iso).getTime(); return t >= from && t <= to; };
+  const days = [];
+  for (let k = monday; k <= day; k = addDays(k, 1)) days.push(k);
+  const parts = [];
+  if (db.habits.length) {
+    const tracked = days.filter((k) => db.habits.some((h) => dayKey(new Date(h.startedAt)) <= k));
+    const slipDays = new Set(db.habits.flatMap((h) => h.relapses.filter((x) => inWeek(x.at)).map((x) => dayKey(new Date(x.at)))));
+    if (tracked.length) parts.push(T('{n} of {m} days without a slip', { n: tracked.filter((k) => !slipDays.has(k)).length, m: tracked.length }));
+  }
+  const checks = db.good.reduce((a, g) => a + g.checks.filter((k) => k >= monday && k <= day).length, 0);
+  if (checks) parts.push(checks === 1 ? T('1 check') : T('{n} checks', { n: checks }));
+  let stages = 0, kept = 0;
+  for (const h of db.habits) for (const st of streaksOf(h, now)) {
+    for (let i = 1; i < STAGES.length; i++) { const at = st.start + STAGES[i].at; if (at >= st.end) break; if (at >= from && at <= to) stages++; }
+    kept += ((h.costPerDay || 0) * Math.max(0, Math.min(st.end, to) - Math.max(st.start, from))) / 86400000;
+  }
+  if (stages) parts.push(stages === 1 ? T('1 new stage') : T('{n} new stages', { n: stages }));
+  const ach = Object.values(db.achievements).filter(inWeek).length;
+  if (ach) parts.push(ach === 1 ? T('1 achievement') : T('{n} achievements', { n: ach }));
+  const urges = db.habits.reduce((a, h) => a + (h.urges || []).filter((u) => inWeek(u.at)).length, 0);
+  if (urges) parts.push(urges === 1 ? T('rode out 1 craving') : T('rode out {n} cravings', { n: urges }));
+  if (kept >= 1) parts.push(T('{money} kept', { money: new Intl.NumberFormat(locale(L) || 'en-US', { style: 'currency', currency: process.env.CURRENCY || 'EUR', maximumFractionDigits: 0 }).format(kept) }));
+  if (!parts.length) return null;
+  const best = db.habits.reduce((m, h) => Math.max(m, now - currentStart(h)), 0);
+  const lines = [parts.join(' · ')];
+  if (best >= 86400000) lines.push(T('Longest streak right now: {time}', { time: durShort(best, L) }));
+  return { title: T('Your week in the garden'), message: lines.join('\n'), tags: ['seedling', 'calendar'] };
 }
 
 let notifying = false;
@@ -520,10 +560,17 @@ async function notifyTick() {
       : { title: T('{name} – done today?', { name: g.name }), message: gs.streak ? T('Your streak: {n} – keep it going.', { n: gs.streak }) : T('A little water keeps your plant fresh.'), tags: ['droplet'] });
   }
   for (const id of Object.keys(N.good)) if (!db.good.some((g) => g.id === id)) delete N.good[id];
-  if (msgs.length) {
+  // Sunday evening: the week in numbers, once
+  let weekly = null;
+  if (cfg.weekly !== false && new Date(now).getDay() === 0 && hour >= weeklyHour(cfg) && N.weekly !== weekOf(day)) {
+    N.weekly = weekOf(day);
+    weekly = weeklySummary(L, now);
+  }
+  if (msgs.length || weekly) {
     notifying = true;
     const batch = msgs.length > 3
       ? [{ title: T('News from your garden'), message: msgs.map((m) => '• ' + m.title).join('\n'), tags: ['seedling'] }] : msgs;
+    if (weekly) batch.push(weekly);
     try { await ntfySend(cfg, batch); N.error = null; }
     catch (e) { N.error = `${new Date().toISOString()} ${e.message}`; console.error('ntfy:', e.message); }
     finally { notifying = false; }
@@ -658,7 +705,7 @@ async function api(req, res, parts) {
       if (typeof x.token === 'string' && x.token.trim()) n.token = x.token.trim().slice(0, 200);
       if (x.clearToken) n.token = '';
       if (x.appUrl !== undefined) n.appUrl = url(x.appUrl);
-      for (const k of ['care', 'stages', 'achievements', 'orders', 'discreet']) if (x[k] !== undefined) n[k] = !!x[k];
+      for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'discreet']) if (x[k] !== undefined) n[k] = !!x[k];
       if (x.careAt !== undefined) n.careAt = int(x.careAt, 1, 9, 3);
       if (x.minStage !== undefined) n.minStage = int(x.minStage, 0, MAX_STAGE, 9);
       if (x.quietFrom !== undefined) n.quietFrom = int(x.quietFrom, 0, 23, 22);
@@ -669,6 +716,13 @@ async function api(req, res, parts) {
     return send(res, 200, state());
   }
 
+  if (parts[0] === 'notify' && parts[1] === 'weekly' && method === 'POST') {
+    const cfg = db.settings.ntfy;
+    if (!cfg.topic) throw new Error('please choose a topic first');
+    const w = weeklySummary() || { title: tl(serverLang(), 'Your week in the garden'), message: tl(serverLang(), 'Nothing to report yet – your first tree or plant will change that.'), tags: ['seedling'] };
+    try { await ntfySend(cfg, [w]); } catch (e) { throw new Error('could not reach ntfy: ' + e.message); }
+    return send(res, 200, { ok: true });
+  }
   if (parts[0] === 'notify' && parts[1] === 'test' && method === 'POST') {
     const cfg = db.settings.ntfy;
     if (!cfg.topic) throw new Error('please choose a topic first');
@@ -797,6 +851,14 @@ async function api(req, res, parts) {
     return send(res, 200, state());
   }
 
+  // a craving ridden out with the SOS button
+  if (sub === 'urges' && !subId && method === 'POST') {
+    const body = await readBody(req);
+    (habit.urges ||= []).push({ at: new Date().toISOString(), min: intIn(body.minutes, 0, 240, 0) });
+    if (habit.urges.length > 3000) habit.urges = habit.urges.slice(-3000);
+    save(); refresh();
+    return send(res, 201, state());
+  }
   if (sub === 'relapses') {
     if (!subId && method === 'POST') {
       const body = await readBody(req);

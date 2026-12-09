@@ -1,12 +1,12 @@
 // The garden: a paper diorama where all trees live and decorations, streams and horizons can be arranged.
 
-import { ITEMS, SCENES, stageInfo, currentStart, unlockedItems, unlockedScenes, achievementFor, wildOf, goodStats, dayKey, eventActive, isEventItem, fireworksNow } from './game.js';
+import { ITEMS, SCENES, stageInfo, currentStart, unlockedItems, unlockedScenes, achievementFor, wildOf, goodStats, dayKey, eventActive, isEventItem, fireworksNow, EVENTS } from './game.js';
 import { renderPlant } from './plants.js';
 import { renderItem } from './items.js';
 import { renderBonsai, getSeason } from './bonsai.js';
 import { sceneSVG, sceneThumb } from './scenes.js';
 import { f, smooth } from './paper.js';
-import { t, durShort, U } from './i18n.js';
+import { t, durShort, U, locale } from './i18n.js';
 
 const Y0 = 0.42, Y1 = 0.97;            // usable ground (fractions of the scene height)
 const TREE_W = 20;                     // tree width in % at the front
@@ -69,10 +69,10 @@ function renderWater() {
 }
 
 function renderScene() {
-  const id = (st && st.garden.scene) || 'dawn', season = getSeason(), fw = fireworksNow();
-  const key = `${id}:${season}:${fw}`;
+  const id = (st && st.garden.scene) || 'dawn', season = getSeason(), fw = fireworksNow(), ev = eventActive();
+  const key = `${id}:${season}:${fw}:${ev}`;
   if (sceneShown === key) return;
-  const { bg, fx } = sceneSVG(id, season, { fireworks: fw });
+  const { bg, fx } = sceneSVG(id, season, { fireworks: fw, event: ev });
   bgWrap.innerHTML = bg;
   fxWrap.innerHTML = fx;
   sceneShown = key;
@@ -181,6 +181,9 @@ export function setEditing(on) {
 }
 
 // ---------- rendering ----------
+// "7 January" / "7. Januar"
+const dayMonth = ([m, d]) => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }).format(new Date(2000, m - 1, d));
+
 function treeDefault(i, n) {
   const x = 0.16 + (0.68 * (i + 0.5)) / Math.max(1, n);
   return { x, y: i % 2 ? 0.64 : 0.8 };
@@ -432,6 +435,7 @@ function addItem(type) {
   st.garden.items.push(it);
   const el = make('item', 'i:' + it.id, ITEMS[type].w * ITEM_SCALE);
   el.querySelector('.g-art').innerHTML = renderItem(type);
+  el.title = t(ITEMS[type].name);
   el._obj = it;
   place(el);
   el.classList.add('pop');
@@ -488,12 +492,12 @@ function renderInventory() {
     const ok = have.has(k);
     const a = ok ? null : achievementFor(k);
     const tool = ITEMS[k].tool, ev = ITEMS[k].event;
-    const lockedText = ok ? '' : ev ? t('Only between 24 December and 7 January') : t('Unlock with “{ach}”', { ach: t(a?.name || '') });
+    const lockedText = ok ? '' : ev ? t('Only between {from} and {to}', { from: dayMonth(EVENTS[ev].from), to: dayMonth(EVENTS[ev].to) }) : t('Unlock with “{ach}”', { ach: t(a?.name || '') });
     return `<button class="inv-tile ${ok ? '' : 'locked'} ${ev ? 'seasonal' : ''}" data-type="${k}" ${ok ? '' : 'disabled'} title="${esc(ok ? (tool ? t('Draw a stream into the sand') : t('Place {item}', { item: t(ITEMS[k].name) })) : lockedText)}">
       <span class="inv-art">${itemArt(k)}</span>
       <span class="inv-name">${esc(t(ITEMS[k].name))}${tool ? ' · ' + t('draw') : ''}</span>
-      <span class="inv-sub">${ok ? (placed[k] ? t('{n} placed', { n: placed[k] }) : ev ? t('until 7 January') : '&nbsp;') : esc(ev ? t('New Year') : t(a?.name || ''))}</span>
-      ${ok && ev ? `<i class="badge ev">${t('New Year')}</i>` : ok && !seen.includes(k) ? `<i class="badge">${t('new')}</i>` : ''}
+      <span class="inv-sub">${ok ? (placed[k] ? t('{n} placed', { n: placed[k] }) : ev ? esc(t('until {date}', { date: dayMonth(EVENTS[ev].to) })) : '&nbsp;') : esc(ev ? t(EVENTS[ev].name) : t(a?.name || ''))}</span>
+      ${ok && ev ? `<i class="badge ev">${esc(t(EVENTS[ev].name))}</i>` : ok && !seen.includes(k) ? `<i class="badge">${t('new')}</i>` : ''}
     </button>`;
   }).join('');
   inv.querySelectorAll('.inv-tile:not(.locked)').forEach((b) => b.onclick = () => addItem(b.dataset.type));

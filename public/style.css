@@ -531,7 +531,7 @@ fieldset.palette legend { font-size: 13px; color: var(--muted); padding: 0; marg
   .b-timer { font-size: 24px; }
   .slot { flex-basis: 86px; }
   .slot-art { width: 80px; height: 80px; }
-  .bench-hint { display: none; }
+  .bench-hint .bh-text { display: none; }
 }
 
 /* ---------- small shared bits ---------- */
@@ -810,6 +810,7 @@ button.cd.is-sel:hover { box-shadow: inset 0 0 0 2px var(--ink); }
 .cal-events .ev.ev-stage::before { background: #9db07f; }
 .cal-events .ev.ev-ach::before, .cal-events .ev.ev-order::before { background: var(--gold); }
 .cal-events .ev.ev-care::before { background: #7fa889; }
+.cal-events .ev.ev-urge::before { background: #7ea6b4; }
 .cal-month.compact { padding: 8px 2px 4px; box-shadow: none; background: transparent; }
 .cal-month.compact .cal-nav h3 { font-size: 16px; }
 .cal-month.compact .cal-nav .nav { width: 30px; height: 30px; font-size: 18px; }
@@ -921,3 +922,59 @@ dialog.review { width: min(640px, calc(100vw - 16px)); height: min(840px, calc(1
 #storageDlg .link { padding: 0 4px; }
 .rescue-what { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--paper-2); font-size: 14px; line-height: 1.5; }
 #storageDlg { width: min(560px, calc(100vw - 24px)); }
+
+/* ---------- SOS: ride out a craving ---------- */
+.sos-btn { display: flex; align-items: center; gap: 8px; width: fit-content; margin: 12px auto 0; border: 0; border-radius: 999px; padding: 9px 16px; background: #dcebef; color: #2f5562; font-size: 14px; font-weight: 500; }
+.sos-btn:hover { background: #cfe3e8; }
+.sos-ico { font-size: 18px; line-height: 1; }
+dialog.sos { width: min(460px, calc(100vw - 16px)); background: linear-gradient(180deg, #edf3f1, #f7f0e4); }
+.sos-wrap { position: relative; padding: 22px 22px 18px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.sos-wrap .close { position: absolute; top: 8px; right: 10px; }
+.sos-kicker { margin: 0; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #4f7a88; font-weight: 600; }
+.sos-title { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 28px; }
+.sos-stage { position: relative; width: min(250px, 66vw); aspect-ratio: 1; display: grid; place-items: center; }
+.sos-ring { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(126, 166, 180, 0) 47%, rgba(126, 166, 180, .34) 60%, rgba(126, 166, 180, .14) 69%, transparent 70.5%); transform: scale(.74); transition: transform 4s ease-in-out; }
+.sos-ring.big { transform: scale(1); }
+.sos-sun { position: absolute; inset: 21%; border-radius: 50%; background: #f1e3c9; box-shadow: inset 0 0 0 6px #fbf5ea, 0 4px 12px -6px rgba(70, 45, 20, .3); }
+.sos-art { position: relative; width: 80%; aspect-ratio: 1; margin-top: -6%; }
+.sos-art svg { width: 100%; height: 100%; display: block; }
+.sos-breath { margin: 0; font-family: var(--serif); font-size: 23px; min-height: 30px; }
+.sos-breath span { display: inline-block; min-width: 1.2ch; color: #4f7a88; font-variant-numeric: tabular-nums; }
+.sos-timer { width: 100%; max-width: 340px; }
+.sos-track { height: 6px; border-radius: 3px; background: rgba(46, 42, 37, .1); overflow: hidden; }
+.sos-track i { display: block; height: 100%; width: 0; background: #7ea6b4; border-radius: 3px; transition: width .2s linear; }
+.sos-timer p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.sos-why { font-size: 14px; line-height: 1.45; }
+.sos-why p { margin: 4px 0; }
+.sos-reason { font-family: var(--serif); font-style: italic; font-size: 17px; }
+.sos-actions { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 4px; }
+.sos.passed #sosDone { animation: breathe-btn 2.4s ease-in-out infinite; }
+@keyframes breathe-btn { 50% { transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .sos-ring { transition: none; } .sos.passed #sosDone { animation: none; } }
+
+/* ---------- herbarium ---------- */
+dialog.herb { width: min(980px, calc(100vw - 16px)); }
+.herb-wrap { padding: 20px 22px 26px; }
+.herb-wrap h2 { margin: 0 0 4px; font-family: var(--serif); font-weight: 400; font-size: 30px; }
+.herb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 24px 18px; margin-top: 16px; }
+.specimen { margin: 0; position: relative; background: #fbf8f1; border-radius: 3px; padding: 14px 14px 12px; box-shadow: 0 1px 1px rgba(70, 45, 20, .08), 0 12px 20px -14px rgba(70, 45, 20, .5); transform: rotate(var(--tilt, 0deg)); }
+.specimen::before, .specimen::after { content: ""; position: absolute; top: -7px; width: 44px; height: 15px; background: rgba(232, 216, 180, .85); box-shadow: 0 1px 2px rgba(70, 45, 20, .12); }
+.specimen::before { left: 12px; transform: rotate(-6deg); }
+.specimen::after { right: 12px; transform: rotate(5deg); }
+@media (max-width: 560px) {
+  .herb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  .specimen { padding: 12px 10px 10px; }
+  .specimen::before, .specimen::after { width: 32px; }
+}
+.sp-art { aspect-ratio: 1; }
+.sp-art svg { width: 100%; height: 100%; display: block; filter: saturate(.5) sepia(.25) contrast(.96); }
+.specimen figcaption { border-top: 1px dashed rgba(46, 42, 37, .22); margin-top: 6px; padding-top: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.specimen figcaption b { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 16px; color: var(--ink); }
+.specimen figcaption span { color: var(--ink); }
+.herb-empty { text-align: center; color: var(--muted); padding: 40px 20px; font-family: var(--serif); font-size: 17px; max-width: 34em; margin: 0 auto; }
+.herb-more { text-align: center; margin-top: 18px; }
+.section-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.section-row .link { font-size: 12px; text-transform: none; letter-spacing: 0; }
+.bench-hint .link { font-size: 12px; padding: 0 2px; }
+.toast-pressed { width: 56px; height: 56px; }
+.toast-pressed svg { width: 100%; height: 100%; filter: saturate(.5) sepia(.25); }

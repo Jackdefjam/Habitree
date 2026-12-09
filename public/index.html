@@ -266,7 +266,33 @@
   </dialog>
 
   <!-- settings -->
-  <dialog id="rescueDlg">
+  <dialog id="sosDlg" class="sos">
+  <div class="sos-wrap">
+    <button class="close" data-close aria-label="Close">×</button>
+    <p class="sos-kicker">SOS · <span id="sosHabit"></span></p>
+    <h2 class="sos-title">Breathe with me</h2>
+    <div class="sos-stage" aria-hidden="true"><div class="sos-ring" id="sosRing"></div><div class="sos-sun"></div><div class="sos-art" id="sosArt"></div></div>
+    <p class="sos-breath" id="sosBreath" aria-live="polite"><b></b> <span></span></p>
+    <div class="sos-timer"><div class="sos-track"><i id="sosBar"></i></div><p id="sosLeft"></p></div>
+    <div class="sos-why" id="sosWhy"></div>
+    <div class="sos-actions">
+      <button type="button" class="primary" id="sosDone">✓ The craving has passed</button>
+      <button type="button" class="link" id="sosSlip">I gave in</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="herbDlg" class="wide herb">
+  <div class="herb-wrap">
+    <div class="detail-head">
+      <div><h2>Herbarium</h2><p class="muted">Every streak you lived, pressed and kept – a slip never takes them away.</p></div>
+      <button class="close" data-close aria-label="Close">×</button>
+    </div>
+    <div id="herbBody"></div>
+  </div>
+</dialog>
+
+<dialog id="rescueDlg">
   <form method="dialog" class="sheet">
     <h2 id="rescueTitle">Your garden is still here</h2>
     <p id="rescueText"></p>
@@ -332,6 +358,7 @@
             <label class="check"><input type="checkbox" name="stages"> <span>A tree reaches a new stage <small>(from stage 9 · one day)</small></span></label>
             <label class="check"><input type="checkbox" name="achievements"> <span>Achievements</span></label>
             <label class="check"><input type="checkbox" name="orders"> <span>A visitor is waiting</span></label>
+            <label class="check"><input type="checkbox" name="weekly"> <span>Sunday evening: your week in numbers</span></label>
             <label class="check"><input type="checkbox" name="discreet"> <span>Discreet: never show habit names</span></label>
           </div>
           <div class="row">
@@ -340,7 +367,7 @@
           </div>
           <p class="muted small">Install the ntfy app on your phone and subscribe to the same server and topic. Anyone who knows the topic can read it – pick a long one, or host ntfy yourself.</p>
           <p class="error" id="ntfyError"></p>
-          <div class="buttons" style="justify-content:flex-start"><button type="button" id="ntfyTest">Send a test</button><span class="muted small" id="ntfyTestState"></span></div>
+          <div class="buttons" style="justify-content:flex-start"><button type="button" id="ntfyTest">Send a test</button><button type="button" class="link" id="ntfyWeekly">Send the weekly look back now</button><span class="muted small" id="ntfyTestState"></span></div>
         </div>
       </fieldset>
       <fieldset class="set-group">
