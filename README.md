@@ -241,6 +241,13 @@ were watered today (`plantsDone`, e.g. `2/3`).
               label: Achievements
 ```
 
+## Lab Dash
+
+For [Lab Dash](https://github.com/AnthonyGress/lab-dash), the folder [`labdash/`](labdash/) holds the
+logo ready to upload as a custom icon (`habitree.png`, 512 × 512, transparent corners) and a
+short setup guide. For the tile's online dot, use `GET /api/health` as the health-check URL: it
+answers `{"ok":true}` without a login and says nothing about your garden.
+
 ## Run locally
 
 ```
@@ -285,7 +292,7 @@ public/style.css     paper look
 homepage/            ready-made Homepage start page for the NAS
 ```
 
-API: `GET /api/state`, `POST /api/habits`, `PUT/DELETE /api/habits/:id`,
+API: `GET /api/health` (no login), `GET /api/state`, `POST /api/habits`, `PUT/DELETE /api/habits/:id`,
 `POST /api/good`, `PUT/DELETE /api/good/:id`, `POST /api/good/:id/check` (`{ day, done }`),
 `POST /api/habits/:id/relapses`, `DELETE /api/habits/:id/relapses/:rid`, `PUT /api/garden`,
 `PUT /api/habits/:id/style`, `POST /api/habits/:id/care`, `POST /api/orders`, `PUT /api/settings`,

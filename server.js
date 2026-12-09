@@ -561,6 +561,8 @@ async function api(req, res, parts) {
       'Set-Cookie': `${COOKIE}=${token()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${60 * 60 * 24 * 365}`,
     });
   }
+  // for dashboards such as Lab Dash or Uptime Kuma: answers without a login and tells nothing about the garden
+  if (parts[0] === 'health') return send(res, 200, { ok: true });
   if (parts[0] === 'session') {
     return send(res, 200, { authRequired: !!PASSWORD, authed: authed(req), currency: process.env.CURRENCY || 'EUR', lang: db.settings.lang });
   }
