@@ -909,3 +909,15 @@ dialog.review { width: min(640px, calc(100vw - 16px)); height: min(840px, calc(1
 .review-cta .rc-open { border: 0; background: transparent; font-family: var(--serif); font-size: 16px; padding: 6px 4px; text-align: left; }
 .review-cta .rc-open b { font-weight: 400; color: var(--danger); margin-right: 4px; }
 .review-cta .rc-hide { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 6px 10px; }
+
+/* ---------- keeping the garden safe ---------- */
+.storage-warn { max-width: 860px; margin: 0 auto 16px; padding: 12px 14px 12px 18px; border-radius: 16px; background: #f8e3da; box-shadow: inset 0 0 0 1px rgba(176, 83, 61, .35); display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; justify-content: space-between; }
+.storage-warn p { margin: 0; flex: 1 1 340px; font-size: 14px; line-height: 1.45; color: #5b2a1e; }
+.storage-warn b { color: #8a2f1c; }
+.sw-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sw-actions button { white-space: nowrap; }
+#storageDlg .steps { margin: 4px 0 8px; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.5; }
+#storageDlg code { font-size: 12.5px; background: var(--paper-2); padding: 1px 5px; border-radius: 5px; }
+#storageDlg .link { padding: 0 4px; }
+.rescue-what { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--paper-2); font-size: 14px; line-height: 1.5; }
+#storageDlg { width: min(560px, calc(100vw - 24px)); }

@@ -154,8 +154,10 @@ started and tested before the image is published.
    Only the program becomes public – your code repository and your data stay private.
    (Or keep it private and run `docker login ghcr.io -u Jackdefjam` on the NAS once,
    with a token that has `read:packages` as password.)
-2. In the Docker app: **Project → Create**, name `habitree`, paste the content of
-   [`docker-compose.yml`](docker-compose.yml) and replace `change-me` with your own password.
+2. In the Docker app: **Project → Create**, name `habitree`, storage location `docker/habitree`,
+   paste the content of [`docker-compose.yml`](docker-compose.yml) and replace `change-me` with
+   your own password. Its line `./data:/data` keeps your garden in `docker/habitree/data` –
+   keep it, or an update starts with an empty garden (see below).
 3. Deploy, then open `http://<nas-ip>:6620`.
 
 **Updating:** Docker → Project `habitree` → pull the image again / redeploy.
@@ -168,6 +170,17 @@ then use its `data` folder for Habitree (copy `garden.json` into the new project
 Your habits are kept; achievements for your past streaks are unlocked automatically on first start.
 
 **Your data** is `./data/garden.json` inside the project folder. Include it in your NAS backups.
+
+**Your garden survives updates only with a folder of its own.** An update recreates the
+container. Without a folder from the NAS (or a named volume) for `/data`, Docker kept the
+garden inside the old container, and the new one starts empty. Habitree checks this when it
+starts: a red note at the top of the page says so, with the steps to fix it, and the container
+log shows a warning. As a second safety net, each browser keeps a copy of the last garden it
+saw; when Habitree starts with a new, empty garden, it offers to bring it back.
+
+Moving a container that has no folder yet: download a backup (⚙ Settings), set Habitree up as a
+project as above (or give the container a NAS folder for `/data`), start it and restore the
+backup – or answer "Bring it back" when the browser offers its copy.
 
 ## Phone reminders (ntfy)
 

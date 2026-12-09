@@ -29,6 +29,33 @@ const LANG_OPTS = ['auto', ...Object.keys(LANGS)];
 // ---------- storage ----------
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
+// Does the data folder outlive the container? A folder from the NAS (bind mount) or a named volume does.
+// Without one, Docker keeps the data in an unnamed volume or in the container itself, and an update
+// (which recreates the container) starts with an empty garden. Read from the container's mount table.
+export function classifyStorage(mountinfo, dir) {
+  let best = null;
+  for (const line of mountinfo.trim().split('\n')) {
+    const f = line.split(' ');
+    if (f.length < 5) continue;
+    const mnt = f[4].replace(/\\040/g, ' '), root = f[3].replace(/\\040/g, ' ');
+    const covers = dir === mnt || dir.startsWith(mnt === '/' ? '/' : mnt + '/');
+    if (covers && (!best || mnt.length > best.mnt.length)) best = { mnt, root };
+  }
+  if (!best || best.mnt === '/') return { kept: false, kind: 'container' };
+  if (/\/volumes\/[0-9a-f]{64}\/_data$/.test(best.root)) return { kept: false, kind: 'unnamed-volume' };
+  return { kept: true, kind: /\/volumes\/[^/]+\/_data$/.test(best.root) ? 'volume' : 'folder' };
+}
+function storageInfo() {
+  if (!fs.existsSync('/.dockerenv') && !fs.existsSync('/run/.containerenv')) return { kept: null }; // not in a container
+  try { return classifyStorage(fs.readFileSync('/proc/self/mountinfo', 'utf8'), path.resolve(DATA_DIR)); }
+  catch { return { kept: null }; }
+}
+const STORAGE = storageInfo();
+if (STORAGE.kept === false) {
+  console.warn(`WARNING: ${DATA_DIR} is not a folder on your NAS (${STORAGE.kind}). Your garden will be gone after the next update.`);
+  console.warn(`         Map a folder to ${DATA_DIR}, for example "./data:${DATA_DIR}" under volumes in docker-compose.yml.`);
+}
+
 const defaultGarden = () => ({
   trees: {},
   items: [
@@ -57,6 +84,7 @@ function load() {
 function normalize(db) {
   db.version = 2;
   db.secret ||= crypto.randomBytes(32).toString('hex');
+  db.id ||= crypto.randomUUID(); // names this garden, so a browser can tell a fresh, empty server from a garden emptied on purpose
   db.habits ||= [];
   db.good ||= [];
   db.garden ||= defaultGarden();
@@ -258,12 +286,12 @@ function importOf(raw) {
 function applyRestore(data) {
   restoreSnapshot(); // what is about to be replaced
   const { exportedAt, ...rest } = data;
-  db = normalize({ ...rest, secret: db.secret, notify: null });
+  db = normalize({ ...rest, secret: db.secret, id: db.id, notify: null });
   snapshotNotify(); // the phone should not hear old news again
   refresh();
   save();
 }
-const state = () => ({ habits: db.habits, good: db.good, garden: db.garden, achievements: db.achievements, stats: db.stats, settings: publicSettings(), now: new Date().toISOString(), today: today() });
+const state = () => ({ habits: db.habits, good: db.good, garden: db.garden, achievements: db.achievements, stats: db.stats, settings: publicSettings(), now: new Date().toISOString(), today: today(), gardenId: db.id, storage: STORAGE });
 
 refresh();
 save();

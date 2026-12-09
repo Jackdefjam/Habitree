@@ -9,7 +9,7 @@ import { f, smooth } from './paper.js';
 import { t, durShort, U } from './i18n.js';
 
 const Y0 = 0.42, Y1 = 0.97;            // usable ground (fractions of the scene height)
-const TREE_W = 16;                     // tree width in % at the front
+const TREE_W = 20;                     // tree width in % at the front
 const ITEM_SCALE = 1.25;
 const VW = 1600, VH = 900;             // garden coordinate system
 const scaleAt = (y) => 0.52 + 0.48 * Math.max(0, Math.min(1, (y - Y0) / (Y1 - Y0)));

@@ -142,6 +142,7 @@ function setState(s) {
   state = {
     habits: s.habits || [], good: s.good || [], garden: s.garden || { items: [], trees: {}, streams: [] }, achievements: s.achievements || {},
     stats: s.stats || { trims: 0, careDays: [] }, settings: s.settings || { season: 'auto', ntfy: {} },
+    gardenId: s.gardenId || null, storage: s.storage || null,
   };
   setSeason(effectiveSeason());
   Garden.initSeen(state.achievements);
@@ -152,6 +153,9 @@ function setState(s) {
   if (view === 'calendar') showCalendar();
   updateBadges();
   updateReviewCta();
+  $('#storageWarn').hidden = !(state.storage && state.storage.kept === false);
+  offerRescue();
+  keepSafetyCopy();
   soundScene();
   announce();
   announceEvent();
@@ -1189,6 +1193,7 @@ $('#settingsForm').quietFrom.innerHTML = hours;
 $('#settingsForm').quietTo.innerHTML = hours;
 function openSettings() {
   const f = $('#settingsForm'), st = state.settings || {}, n = st.ntfy || {};
+  safetyNote();
   f.lang.value = st.lang || 'auto';
   f.season.value = st.season || 'auto';
   $('#soundGroup').hidden = !Sound.supported();
@@ -1271,6 +1276,73 @@ async function loadSnapshots() {
   } catch (err) { list.innerHTML = `<li class="snap-empty">${esc(err.message)}</li>`; }
 }
 
+// ---------- keeping the garden safe ----------
+// This browser keeps a copy of the last garden it saw. If the server starts with a different, new garden –
+// most often after an update of a container that had no folder of its own – the copy can bring it back.
+const hasGarden = (s) => !!s && ((s.habits || []).length > 0 || (s.good || []).length > 0);
+const copyContents = (d) => {
+  const good = d.good || [], habits = d.habits || [];
+  return { trees: habits.length, slips: habits.reduce((a, h) => a + (h.relapses || []).length, 0), plants: good.length,
+    checks: good.reduce((a, g) => a + (g.checks || []).length, 0), achievements: Object.keys(d.achievements || {}).length };
+};
+let safetyTimer = null, rescueChecked = false;
+function keepSafetyCopy() {
+  if (!hasGarden(state) || !state.gardenId) return; // an empty garden never replaces a copy
+  const old = LS.get('safety', null);
+  if (old && old.gardenId !== state.gardenId && hasGarden(old.data)) return; // an earlier garden waits for an answer
+  clearTimeout(safetyTimer);
+  safetyTimer = setTimeout(async () => {
+    try {
+      const res = await fetch('/api/backup');
+      if (!res.ok) return;
+      const data = await res.json();
+      LS.set('safety', { gardenId: state.gardenId, savedAt: new Date().toISOString(), data });
+      safetyNote();
+    } catch { /* storage full or offline: the server still has the garden */ }
+  }, 2500);
+}
+function offerRescue() {
+  if (rescueChecked || !state.gardenId) return;
+  rescueChecked = true;
+  const copy = LS.get('safety', null);
+  if (!copy || !hasGarden(copy.data) || copy.gardenId === state.gardenId) return;
+  const empty = !hasGarden(state);
+  $('#rescueTitle').textContent = empty ? t('Your garden is still here') : t('An earlier garden is still here');
+  $('#rescueText').textContent = empty
+    ? t('Habitree started with an empty garden – most likely after an update without its own data folder. This browser kept a copy of your garden.')
+    : t('This browser kept a copy of the garden you had before. Bring it back? Your current garden is replaced, and a snapshot of it stays on your server.');
+  $('#rescueWhat').textContent = contents(copyContents(copy.data));
+  $('#rescueWhen').textContent = t('saved in this browser on {date}', { date: snapFmt.format(new Date(copy.savedAt)) });
+  $('#rescueDlg').showModal();
+}
+$('#rescueDlg').addEventListener('close', async () => {
+  const v = $('#rescueDlg').returnValue;
+  if (v === 'forget') { LS.set('safety', null); keepSafetyCopy(); safetyNote(); return; }
+  if (v !== 'restore') return;
+  const copy = LS.get('safety', null);
+  if (!copy) return;
+  try { afterRestore(await api('restore', { method: 'POST', body: copy.data })); }
+  catch (err) { alertSoft(err.message); }
+});
+function safetyNote() {
+  const copy = LS.get('safety', null), el = $('#safetyNote');
+  el.hidden = !copy || !copy.savedAt;
+  if (copy && copy.savedAt) el.textContent = t('This browser keeps a copy of your garden too (last saved {date}). If the server ever starts with an empty garden, Habitree offers to bring it back.', { date: snapFmt.format(new Date(copy.savedAt)) });
+}
+// the steps keep each sentence whole, so they translate as sentences
+function storageSteps() {
+  const code = (s) => `<code>${s}</code>`;
+  $('#storageSteps').innerHTML = `
+    <li><b>${t('Download a backup now.')}</b> <button type="button" class="link" id="storageBackup2">${t('⤓ Download backup')}</button></li>
+    <li><b>${t('Give Habitree a folder on your NAS.')}</b> ${t('In UGOS: {path}, name {name}, location {folder}, and paste the {file} from Habitree’s README. Its line {line} keeps the garden in {data}.', {
+      path: `<i>${t('Docker → Project → Create')}</i>`, name: code('habitree'), folder: code('docker/habitree'), file: code('docker-compose.yml'), line: code('./data:/data'), data: code('docker/habitree/data') })}<br>
+      <span class="muted small">${t('Created the container by hand instead? Edit it and add a folder on your NAS (for example {folder}) for the container path {path}, with read and write access.', { folder: code('docker/habitree/data'), path: code('/data') })}</span></li>
+    <li><b>${t('Start Habitree and bring your garden back:')}</b> ${t('⚙ Settings → Restore from a file. This browser also keeps a copy and offers it when the garden comes up empty.')}</li>`;
+  $('#storageBackup2').onclick = () => download('/api/backup');
+}
+$('#storageHow').onclick = () => { storageSteps(); $('#storageDlg').showModal(); };
+$('#storageBackup').onclick = () => download('/api/backup');
+
 function afterRestore(s) {
   // what the restored garden already had is not news: no flood of toasts and celebrations
   achSeen = Object.keys(s.achievements || {});
@@ -1278,6 +1350,7 @@ function afterRestore(s) {
   stagesSeen = {};
   LS.set('stages', stagesSeen);
   visitorsSeen = null;
+  LS.set('safety', null);
   setState(s);
   $('#settingsDlg').close();
   if (applyLang((s.settings && s.settings.lang) || 'auto')) return;

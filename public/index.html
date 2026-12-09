@@ -54,6 +54,10 @@
   </header>
 
   <p class="summary" id="summary"></p>
+  <div class="storage-warn" id="storageWarn" role="alert" hidden>
+    <p><b>Your garden is not stored for good.</b> Habitree has no folder of its own on your NAS, so the next update starts with an empty garden.</p>
+    <div class="sw-actions"><button type="button" class="primary" id="storageHow">How to fix it</button><button type="button" id="storageBackup">⤓ Download backup</button></div>
+  </div>
   <div class="review-cta" id="reviewCta" hidden><div><button class="rc-open" id="reviewOpen"><b>✦</b><span></span></button><button class="rc-hide" id="reviewHide" aria-label="Hide">×</button></div></div>
 
   <section class="view" id="view-garden" hidden></section>
@@ -262,7 +266,29 @@
   </dialog>
 
   <!-- settings -->
-  <dialog id="settingsDlg">
+  <dialog id="rescueDlg">
+  <form method="dialog" class="sheet">
+    <h2 id="rescueTitle">Your garden is still here</h2>
+    <p id="rescueText"></p>
+    <p class="rescue-what"><b id="rescueWhat"></b><br><span class="muted small" id="rescueWhen"></span></p>
+    <div class="buttons" style="justify-content:space-between">
+      <button value="forget" class="link">Forget this copy</button>
+      <div style="display:flex;gap:8px"><button value="later">Not now</button><button value="restore" class="primary" autofocus>Bring it back</button></div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="storageDlg">
+  <form method="dialog" class="sheet">
+    <h2>Keep your garden through updates</h2>
+    <p>Docker keeps Habitree's data only as long as the container exists. An update creates a new container – without a folder of its own on your NAS, the garden is gone.</p>
+    <ol class="steps" id="storageSteps"></ol>
+    <p class="muted small">This note disappears as soon as Habitree has its own folder.</p>
+    <div class="buttons"><button value="ok" class="primary">Got it</button></div>
+  </form>
+</dialog>
+
+<dialog id="settingsDlg">
     <form id="settingsForm" class="sheet">
       <h2>Settings</h2>
       <div class="row">
@@ -326,6 +352,7 @@
           <input type="file" id="backupFile" accept="application/json,.json" hidden>
         </div>
         <p class="error" id="backupError"></p>
+        <p class="muted small" id="safetyNote" hidden></p>
         <details class="snapshots" id="snapshots">
           <summary>Automatic snapshots on your server</summary>
           <p class="muted small">Habitree keeps one snapshot per day for two weeks, and one right before every restore – so a restore can always be undone.</p>
