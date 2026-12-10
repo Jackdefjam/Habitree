@@ -236,6 +236,43 @@ button:disabled { cursor: default; }
 .g-obj { position: absolute; transform: translate(-50%, -100%); }
 .g-tree { transform: translate(-50%, -95%); cursor: pointer; }
 .g-art svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* time of day and weather: the garden dims at night, lamps glow, trees sway in strong wind */
+.g-obj > .g-art, .g-water { filter: var(--obj-filter, none); transition: filter 2s; }
+.g-light > .g-art { filter: var(--lamp-filter, none); }
+.g-glow {
+  position: absolute; left: var(--gx); top: var(--gy); width: var(--gw); aspect-ratio: var(--ga, 1); transform: translate(-50%, -50%);
+  border-radius: 50%; z-index: -1; pointer-events: none; opacity: var(--glow, 0); transition: opacity 2.5s;
+  background: radial-gradient(closest-side, rgba(255, 226, 154, .95), rgba(255, 200, 112, .45) 45%, rgba(255, 184, 96, 0) 100%);
+}
+.g-glow.front { z-index: 1; border-radius: 40%; background: radial-gradient(closest-side, rgba(255, 216, 140, .62), rgba(255, 200, 120, .38) 60%, rgba(255, 190, 110, 0) 100%); }
+.g-obj.flip .g-glow { left: calc(100% - var(--gx)); }
+.is-night .g-glow { animation: lamp 5s ease-in-out infinite; }
+@keyframes lamp { 50% { transform: translate(-50%, -50%) scale(1.07); } }
+.windy .g-tree > .g-art { animation: sway 3.6s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.windy .g-tree:nth-child(3n) > .g-art { animation-duration: 3.1s; animation-delay: -1.3s; }
+.windy .g-tree:nth-child(3n+1) > .g-art { animation-duration: 4.3s; animation-delay: -2.2s; }
+@keyframes sway { from { transform: rotate(-1.1deg); } to { transform: rotate(1.3deg); } }
+.fx-rain { animation: rainfall var(--dur) linear infinite; animation-delay: var(--del); }
+@keyframes rainfall { from { transform: translate(0, -60px); } to { transform: translate(var(--dx, 0px), 960px); } }
+.fx-fog { animation: fogdrift var(--dur) linear infinite; animation-delay: var(--del); }
+@keyframes fogdrift { from { transform: translateX(-900px); } to { transform: translateX(2500px); } }
+.fx-flash { opacity: 0; animation: flash 13s linear infinite; animation-delay: -4s; }
+@keyframes flash { 0%, 70%, 71.6%, 72.4%, 100% { opacity: 0; } 70.6% { opacity: .55; } 72% { opacity: .3; } }
+.sky-place { margin: 10px 0 6px; }
+.sky-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+.sky-current { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.sky-current .link { font-size: 13px; padding: 0; }
+.sky-search { display: flex; gap: 8px; align-items: stretch; }
+.sky-search input { flex: 1; min-width: 0; }
+.sheet .sky-results { justify-content: flex-start; margin: 8px 0 0; }
+.sky-results small { color: var(--muted); margin-left: 4px; }
+.g-sky {
+  position: absolute; left: 12px; top: 10px; z-index: 5; pointer-events: none; background: rgba(249, 244, 234, .9); border-radius: 8px;
+  padding: 3px 10px 4px; font-size: 12px; color: var(--ink); box-shadow: var(--shadow-sm); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .windy .g-tree > .g-art, .is-night .g-glow { animation: none; }
+}
 .g-obj.flip .g-art svg { transform: scaleX(-1); }
 .g-tags { position: absolute; inset: 0; pointer-events: none; z-index: 1600; }
 .g-tag {
@@ -248,7 +285,7 @@ button:disabled { cursor: default; }
 .editing .g-tag { opacity: .35; }
 .editing .g-obj { cursor: grab; touch-action: none; }
 .editing .g-obj.dragging { cursor: grabbing; }
-.editing .g-obj:hover .g-art { filter: brightness(1.05); }
+.editing .g-obj:hover .g-art { filter: var(--obj-hover, brightness(1.05)); }
 .g-obj.sel .g-art { outline: 1.5px dashed rgba(46, 42, 37, .55); outline-offset: 4px; border-radius: 8px; }
 .g-obj.pop .g-art { animation: pop .5s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
@@ -974,6 +1011,34 @@ dialog.herb { width: min(980px, calc(100vw - 16px)); }
 .herb-empty { text-align: center; color: var(--muted); padding: 40px 20px; font-family: var(--serif); font-size: 17px; max-width: 34em; margin: 0 auto; }
 .herb-more { text-align: center; margin-top: 18px; }
 .section-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+
+/* ---------- if-then plans and tricky times ---------- */
+.plans { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.plans li { background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 7px 12px; font-size: 14px; line-height: 1.45; }
+.plans b, .sos-plan b, .risk-now b { font-weight: 600; }
+.risk-line { font-size: 13px; color: #7a5a2e; margin: 2px 0 6px; }
+.plan-empty { margin: 2px 0; }
+.risk-now { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: #f6ead2; border: 1px solid #e4cfa6; color: #5d4524; font-size: 13.5px; line-height: 1.45; text-align: left; }
+.risk-now b { display: block; }
+.risk-now span b { display: inline; }
+.risk-now .link { font-size: 13px; padding: 0; }
+.sos-plan { margin: 8px auto 4px; max-width: 440px; text-align: left; background: rgba(255, 255, 255, .55); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; }
+.sos-plan > span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .16em; color: var(--muted); }
+.sos-plan p { margin: 3px 0; }
+.plan-for { font-weight: 600; margin: -8px 0 0; }
+.plan-rows { display: grid; gap: 10px; }
+#planDlg { width: min(680px, calc(100vw - 24px)); }
+.plan-row { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 8px; align-items: end; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+.plan-row label { margin: 0; }
+.plan-del { width: 34px; height: 38px; padding: 0; border-radius: 10px; font-size: 18px; line-height: 1; color: var(--muted); }
+.plan-more { font-size: 13px; padding: 2px 0; align-self: flex-start; }
+.plan-ideas { margin-top: 10px; }
+.plan-ideas > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+.sheet .plan-ideas .chips { margin: 0; }
+@media (max-width: 560px) {
+  .plan-row { grid-template-columns: 1fr auto; }
+  .plan-row label:first-child { grid-column: 1 / -1; }
+}
 .section-row .link { font-size: 12px; text-transform: none; letter-spacing: 0; }
 .bench-hint .link { font-size: 12px; padding: 0 2px; }
 .toast-pressed { width: 56px; height: 56px; }

@@ -5,7 +5,7 @@
 let ac = null, master = null, comp = null, verb = null, verbIn = null;
 let pink = null, white = null;
 let enabled = false, volume = 0.6;
-let scene = { water: false, shishi: false, season: 'summer', night: false };
+let scene = { water: false, shishi: false, season: 'summer', night: false, rain: 0, storm: false, windy: false };
 let parts = null;       // running loops
 let timers = [];
 const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); return id; };
@@ -58,7 +58,7 @@ function startWind() {
   src.connect(lp).connect(g).connect(master);
   const winter = scene.season === 'winter';
   const gust = () => {
-    const strong = Math.random() < 0.35, now = ac.currentTime;
+    const strong = Math.random() < (scene.windy ? 0.7 : 0.35), now = ac.currentTime;
     const level = strong ? rand(0.2, 0.3) : rand(0.06, 0.16), cut = strong ? rand(700, winter ? 1300 : 1000) : rand(300, 620);
     g.gain.setTargetAtTime(level, now, rand(1.2, 2.4));
     lp.frequency.setTargetAtTime(cut, now, rand(1.4, 2.6));
@@ -165,16 +165,50 @@ function startCrickets() {
   return [o, lfo];
 }
 
+// real rain: a soft hiss of many drops, now and then a single one close by – level 1 (drizzle) to 3 (downpour)
+function startRain(level) {
+  const src = loop(pink), hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), g = ac.createGain();
+  hp.type = 'highpass'; hp.frequency.value = 500;
+  lp.type = 'lowpass'; lp.frequency.value = 5200 + level * 900;
+  g.gain.value = [0, 0.05, 0.09, 0.14][level];
+  src.connect(hp).connect(lp).connect(g).connect(master);
+  const drop = () => {
+    const t0 = ac.currentTime + 0.01, o = ac.createOscillator(), dg = ac.createGain(), f0 = rand(1800, 4200);
+    o.type = 'sine';
+    o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f0 * 0.55, t0 + 0.03);
+    dg.gain.setValueAtTime(0, t0); dg.gain.linearRampToValueAtTime(rand(0.004, 0.012), t0 + 0.004); dg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.05);
+    o.connect(dg).connect(verbIn || master); o.start(t0); o.stop(t0 + 0.07);
+    later(drop, rand(60, 420) / level);
+  };
+  later(drop, 300);
+  return [src];
+}
+// far-off thunder in a thunderstorm: a low, rolling rumble
+function thunder() {
+  const t0 = ac.currentTime + 0.05, src = ac.createBufferSource(), lp = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = pink;
+  lp.type = 'lowpass'; lp.frequency.value = 140;
+  const len = rand(3.5, 6);
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(rand(0.25, 0.45), t0 + rand(0.3, 0.8));
+  g.gain.setTargetAtTime(0.12, t0 + 1.2, 0.6);
+  g.gain.linearRampToValueAtTime(0, t0 + len);
+  src.connect(lp).connect(g).connect(master);
+  src.start(t0, Math.random() * 2); src.stop(t0 + len + 0.1);
+}
+
 // ---------- start / stop ----------
 function startAll() {
   if (parts) return;
   parts = [];
   parts.push(...startWind());
   if (scene.water) parts.push(...startBrook());
+  if (scene.rain) parts.push(...startRain(scene.rain));
+  if (scene.storm) { const th = () => { thunder(); later(th, rand(14000, 32000)); }; later(th, rand(4000, 9000)); }
   if (scene.shishi) { const k = () => { knock(); later(k, rand(32000, 52000)); }; later(k, rand(6000, 14000)); }
   const day = !scene.night && (() => { const h = new Date().getHours(); return h >= 6 && h < 20; })();
-  if (day && (scene.season === 'spring' || scene.season === 'summer')) { const b = () => { bird(); later(b, rand(7000, 22000)); }; later(b, rand(2500, 6000)); }
-  const warmNight = (scene.season === 'summer' || scene.season === 'autumn') && (scene.night || (() => { const h = new Date().getHours(); return h >= 21 || h < 5; })());
+  if (day && !scene.rain && (scene.season === 'spring' || scene.season === 'summer')) { const b = () => { bird(); later(b, rand(7000, 22000)); }; later(b, rand(2500, 6000)); }
+  const warmNight = !scene.rain && (scene.season === 'summer' || scene.season === 'autumn') && (scene.night || (() => { const h = new Date().getHours(); return h >= 21 || h < 5; })());
   if (warmNight) parts.push(...startCrickets());
   master.gain.cancelScheduledValues(ac.currentTime);
   master.gain.setTargetAtTime(volume * 1.3, ac.currentTime, 0.8);
@@ -207,7 +241,7 @@ export function setVolume(v) {
 }
 // what is in the garden decides what you hear
 export function setScene(next) {
-  const changed = ['water', 'shishi', 'season', 'night'].some((k) => next[k] !== undefined && next[k] !== scene[k]);
+  const changed = ['water', 'shishi', 'season', 'night', 'rain', 'storm', 'windy'].some((k) => next[k] !== undefined && next[k] !== scene[k]);
   scene = { ...scene, ...next };
   if (changed && parts) { stopAll(0.2); setTimeout(() => { if (enabled && !parts) startAll(); }, 350); }
 }

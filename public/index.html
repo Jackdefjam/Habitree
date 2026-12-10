@@ -282,6 +282,22 @@
   </div>
 </dialog>
 
+<dialog id="planDlg">
+  <form method="dialog" id="planForm" class="sheet">
+    <h2>If-then plan</h2>
+    <p class="plan-for" id="planFor"></p>
+    <p class="muted">When the hard moment comes, your plan has already decided. Keep it small and concrete.</p>
+    <div id="planRows" class="plan-rows"></div>
+    <button type="button" class="link plan-more" id="planMore">+ Another plan</button>
+    <div class="plan-ideas"><span>Ideas for “if”</span><div id="ideasIf" class="chips"></div></div>
+    <div class="plan-ideas"><span>Ideas for “then”</span><div id="ideasThen" class="chips"></div></div>
+    <div class="buttons">
+      <button type="button" class="ghost" data-close>Cancel</button>
+      <button type="submit" class="primary">Save plan</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="herbDlg" class="wide herb">
   <div class="herb-wrap">
     <div class="detail-head">
@@ -337,6 +353,17 @@
         </label>
       </div>
       <small class="muted small" id="seasonNow"></small>
+      <fieldset class="set-group" id="skyGroup">
+        <legend>Sky and weather</legend>
+        <label class="check"><input type="checkbox" name="skyLight"> <span>The garden follows the time of day – morning light, dusk, and at night the moon, stars and lit lanterns</span></label>
+        <div class="sky-place">
+          <span class="sky-label">Real weather in the garden</span>
+          <p class="sky-current" id="skyCurrent"></p>
+          <div class="sky-search"><input name="skyQ" type="search" placeholder="Your town" autocomplete="off" aria-label="Search for your town"><button type="button" id="skySearch">Search</button></div>
+          <div class="sky-results chips" id="skyResults"></div>
+        </div>
+        <small>The weather comes from Open-Meteo – free and without an account. Habitree only sends the rough position of your town, at most every 20 minutes. Without a town, sunrise and sunset are estimated from your time zone.</small>
+      </fieldset>
       <fieldset class="set-group" id="soundGroup">
         <legend>Garden sounds</legend>
         <label class="check"><input type="checkbox" name="soundOn"> <span>Wind, water and wind chimes – quietly in the background</span></label>
@@ -359,6 +386,7 @@
             <label class="check"><input type="checkbox" name="achievements"> <span>Achievements</span></label>
             <label class="check"><input type="checkbox" name="orders"> <span>A visitor is waiting</span></label>
             <label class="check"><input type="checkbox" name="weekly"> <span>Sunday evening: your week in numbers</span></label>
+            <label class="check"><input type="checkbox" name="risk"> <span>A heads-up before times that are often hard</span></label>
             <label class="check"><input type="checkbox" name="discreet"> <span>Discreet: never show habit names</span></label>
           </div>
           <div class="row">

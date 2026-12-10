@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ITEMS, SCENES, PALETTES, MAX_STAGE, newlyUnlocked, unlockedItems, unlockedPalettes, unlockedScenes, wildOf, currentStart, stageInfo,
   ACHIEVEMENTS, SHAPES, ordersOf, takeOrder, orderAt, cleanStyle, styleIsNatural, potTierFor, streaksOf, achText,
-  PLANTS, goodStats, DAY_RE, addDays, isEventItem, STAGES, weekOf, parseDay, dayKey,
+  PLANTS, goodStats, DAY_RE, addDays, isEventItem, STAGES, weekOf, parseDay, dayKey, riskOf, riskWindow, cleanPlans,
 } from './public/game.js';
 import { tl, pickLang, acceptLang, durShort, locale, LANGS } from './public/i18n.js';
 
@@ -105,9 +105,10 @@ function normalize(db) {
   db.settings.ntfy = {
     enabled: !!process.env.NTFY_TOPIC, url: process.env.NTFY_URL || 'https://ntfy.sh', topic: process.env.NTFY_TOPIC || '',
     token: process.env.NTFY_TOKEN || '', appUrl: process.env.APP_URL || '',
-    care: true, careAt: 3, stages: true, minStage: 9, achievements: true, orders: true, weekly: true, discreet: true, quietFrom: 22, quietTo: 8,
+    care: true, careAt: 3, stages: true, minStage: 9, achievements: true, orders: true, weekly: true, risk: true, discreet: true, quietFrom: 22, quietTo: 8,
     ...(db.settings.ntfy || {}),
   };
+  db.settings.sky = { light: true, place: null, ...(db.settings.sky || {}) };
   db.notify ||= null;
   return db;
 }
@@ -128,7 +129,60 @@ function refresh() {
 }
 function publicSettings() {
   const { token, ...ntfy } = db.settings.ntfy;
-  return { season: db.settings.season, lang: db.settings.lang, ntfy: { ...ntfy, tokenSet: !!token }, notifyError: (db.notify && db.notify.error) || null };
+  return { season: db.settings.season, lang: db.settings.lang, sky: db.settings.sky, ntfy: { ...ntfy, tokenSet: !!token }, notifyError: (db.notify && db.notify.error) || null };
+}
+
+// ---------- sky and weather ----------
+// The weather comes from Open-Meteo (free, no key, no account). Only the place's rough coordinates (two
+// decimals, about a kilometre) are sent, at most every 20 minutes. WEATHER_URL and GEOCODE_URL can point
+// to a self-hosted Open-Meteo.
+const WEATHER_URL = process.env.WEATHER_URL || 'https://api.open-meteo.com/v1/forecast';
+const GEOCODE_URL = process.env.GEOCODE_URL || 'https://geocoding-api.open-meteo.com/v1/search';
+const round2 = (v) => Math.round(Number(v) * 100) / 100;
+function cleanPlace(p) {
+  if (!p || typeof p !== 'object') return null;
+  const name = String(p.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80), lat = Number(p.lat), lon = Number(p.lon);
+  if (!name || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return { name, lat: round2(lat), lon: round2(lon) };
+}
+let wxCache = null, wxPending = null;
+async function fetchWeather(p) {
+  const url = `${WEATHER_URL}?latitude=${p.lat}&longitude=${p.lon}&current=weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,temperature_2m,is_day&timezone=auto`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`the weather service answered ${res.status}`);
+  const c = (await res.json()).current || {};
+  const num = (v) => (v !== null && v !== '' && isFinite(Number(v)) ? Number(v) : null);
+  const data = { place: p.name, at: new Date().toISOString(), code: num(c.weather_code), cloud: num(c.cloud_cover), wind: num(c.wind_speed_10m), gust: num(c.wind_gusts_10m), temp: num(c.temperature_2m), isDay: c.is_day === 1 || c.is_day === true };
+  if (data.code === null) throw new Error('the weather service sent no weather');
+  return data;
+}
+async function weatherNow() {
+  const p = db.settings.sky.place;
+  if (!p) return { place: null };
+  const key = `${p.lat},${p.lon}`;
+  if (wxCache && wxCache.key === key && Date.now() - wxCache.fetched < 20 * 60e3) return wxCache.data;
+  if (!wxPending) {
+    wxPending = fetchWeather(p).then((data) => { wxCache = { key, fetched: Date.now(), data }; return data; })
+      .catch((e) => {
+        // the last weather stays for a while (another try in five minutes); after that the garden shows its usual sky
+        if (wxCache && wxCache.key === key && Date.now() - new Date(wxCache.data.at).getTime() < 3 * 3600e3) {
+          wxCache.fetched = Date.now() - 15 * 60e3;
+          return { ...wxCache.data, stale: true };
+        }
+        console.error('weather:', e.message);
+        return { place: p.name, error: e.message };
+      })
+      .finally(() => { wxPending = null; });
+  }
+  return wxPending;
+}
+async function geocode(q, L) {
+  const res = await fetch(`${GEOCODE_URL}?name=${encodeURIComponent(q)}&count=6&language=${encodeURIComponent(L)}&format=json`, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`the place search answered ${res.status}`);
+  const j = await res.json();
+  return (Array.isArray(j.results) ? j.results : []).slice(0, 6)
+    .map((x) => ({ ...cleanPlace({ name: x.name, lat: x.latitude, lon: x.longitude }), region: [x.admin1, x.country].filter(Boolean).join(', ').slice(0, 80) }))
+    .filter((x) => x.name);
 }
 
 // ---------- language ----------
@@ -238,6 +292,8 @@ function importOf(raw) {
       .map((x) => (x && isoOf(x.at) ? { at: isoOf(x.at), min: intIn(x.min, 0, 240, 0) } : null)).filter(Boolean)
       .sort((a, b) => new Date(a.at) - new Date(b.at));
     if (urges.length) out.urges = urges;
+    const plans = cleanPlans(h.plans);
+    if (plans.length) out.plans = plans;
     const hist = (Array.isArray(h.styleHistory) ? h.styleHistory : [])
       .map((v) => (v && isoOf(v.at) ? { at: isoOf(v.at), style: cleanStyle(v.style) } : null))
       .filter((v) => v && !styleIsNatural(v.style)).slice(-12);
@@ -270,7 +326,7 @@ function importOf(raw) {
   // settings come back too – except the ntfy token, which never leaves the server
   const rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {}, rn = rs.ntfy && typeof rs.ntfy === 'object' ? rs.ntfy : {};
   const ntfy = { ...db.settings.ntfy };
-  for (const k of ['enabled', 'care', 'stages', 'achievements', 'orders', 'weekly', 'discreet']) if (typeof rn[k] === 'boolean') ntfy[k] = rn[k];
+  for (const k of ['enabled', 'care', 'stages', 'achievements', 'orders', 'weekly', 'risk', 'discreet']) if (typeof rn[k] === 'boolean') ntfy[k] = rn[k];
   if (typeof rn.url === 'string' && /^https?:\/\/\S+$/i.test(rn.url)) ntfy.url = rn.url.slice(0, 200);
   if (typeof rn.appUrl === 'string' && (!rn.appUrl || /^https?:\/\/\S+$/i.test(rn.appUrl))) ntfy.appUrl = rn.appUrl.slice(0, 200);
   if (typeof rn.topic === 'string' && (!rn.topic || /^[A-Za-z0-9_-]{1,64}$/.test(rn.topic))) ntfy.topic = rn.topic;
@@ -278,10 +334,16 @@ function importOf(raw) {
   if (rn.minStage !== undefined) ntfy.minStage = intIn(rn.minStage, 0, MAX_STAGE, 9);
   if (rn.quietFrom !== undefined) ntfy.quietFrom = intIn(rn.quietFrom, 0, 23, 22);
   if (rn.quietTo !== undefined) ntfy.quietTo = intIn(rn.quietTo, 0, 23, 8);
+  const rsky = rs.sky && typeof rs.sky === 'object' ? rs.sky : {};
+  const sky = {
+    light: typeof rsky.light === 'boolean' ? rsky.light : db.settings.sky.light,
+    place: rsky.place === null ? null : cleanPlace(rsky.place) || db.settings.sky.place,
+  };
   const settings = {
     season: SEASON_OPTS.includes(rs.season) ? rs.season : db.settings.season,
     lang: LANG_OPTS.includes(rs.lang) ? rs.lang : db.settings.lang,
     seenLang: db.settings.seenLang,
+    sky,
     ntfy,
   };
   return { habits, good, garden, achievements, stats, settings, exportedAt: isoOf(raw.exportedAt) };
@@ -441,6 +503,23 @@ function quietHour(cfg, h) {
   return a < b ? h >= a && h < b : h >= a || h < b;
 }
 function quiet(cfg, now) { return quietHour(cfg, localHour(now)); }
+// a heads-up half an hour before a tricky time – or before the quiet hours start, if they begin earlier
+function warnAt(cfg, start) {
+  for (let at = start - 30 * 60e3; at >= start - 3 * 3600e3; at -= 15 * 60e3) if (!quiet(cfg, at)) return at;
+  return null;
+}
+function riskMessage(h, w, cfg, T) {
+  const time = `${String(new Date(w.start).getHours()).padStart(2, '0')}:00`;
+  const plans = h.plans || [];
+  const click = cfg.appUrl ? `${cfg.appUrl.replace(/#.*$/, '')}#sos=${h.id}` : undefined;
+  if (cfg.discreet) {
+    return { title: T('A tricky time is coming'), click, tags: ['hourglass_flowing_sand'],
+      message: plans.length ? T('From {time} it often gets hard. Your if-then plan is ready – and the SOS button, if a craving comes.', { time })
+        : T('From {time} it often gets hard. The SOS button is there if a craving comes.', { time }) };
+  }
+  return { title: T('“{name}”: a tricky time is coming', { name: h.name }), click, tags: ['hourglass_flowing_sand'],
+    message: [T('From {time} it often gets hard.', { time }), ...plans.map((p) => T('If {if}, then {then}.', { if: p.if || T('the craving comes'), then: p.then }))].join('\n') };
+}
 // the weekly look back goes out on Sunday at 19:00 – or a little earlier if the quiet hours have begun by then
 function weeklyHour(cfg) { for (let h = 19; h >= 12; h--) if (!quietHour(cfg, h)) return h; return 19; }
 function careCycle(h) {
@@ -470,7 +549,7 @@ async function ntfySend(cfg, msgs) {
   for (const m of msgs) {
     const res = await fetch(base, {
       method: 'POST', headers, signal: AbortSignal.timeout(10_000),
-      body: JSON.stringify({ topic: cfg.topic, title: m.title, message: m.message, tags: m.tags, priority: m.priority || 3, ...(cfg.appUrl ? { click: cfg.appUrl } : {}) }),
+      body: JSON.stringify({ topic: cfg.topic, title: m.title, message: m.message, tags: m.tags, priority: m.priority || 3, ...(m.click || cfg.appUrl ? { click: m.click || cfg.appUrl } : {}) }),
     });
     if (!res.ok) throw new Error(`ntfy answered ${res.status} ${(await res.text().catch(() => '')).slice(0, 120)}`);
   }
@@ -566,10 +645,27 @@ async function notifyTick() {
     N.weekly = weekOf(day);
     weekly = weeklySummary(L, now);
   }
-  if (msgs.length || weekly) {
+  // a heads-up shortly before a time of day that is often hard – sent on its own, it can't wait for a batch
+  const risky = [];
+  N.risk ||= {};
+  if (cfg.risk !== false) {
+    for (const h of db.habits) {
+      const w = riskWindow(riskOf(h, now), now);
+      if (!w || N.risk[h.id] === w.start) continue;
+      const at = warnAt(cfg, w.start);
+      if (at === null || now < at || now >= w.start + 15 * 60e3) continue;
+      N.risk[h.id] = w.start;
+      risky.push(riskMessage(h, w, cfg, T));
+    }
+    for (const id of Object.keys(N.risk)) if (!db.habits.some((h) => h.id === id)) delete N.risk[id];
+  }
+  // discreet messages all read the same: one is enough
+  const heads = cfg.discreet ? risky.slice(0, 1) : risky;
+  if (msgs.length || weekly || heads.length) {
     notifying = true;
     const batch = msgs.length > 3
       ? [{ title: T('News from your garden'), message: msgs.map((m) => '• ' + m.title).join('\n'), tags: ['seedling'] }] : msgs;
+    batch.push(...heads);
     if (weekly) batch.push(weekly);
     try { await ntfySend(cfg, batch); N.error = null; }
     catch (e) { N.error = `${new Date().toISOString()} ${e.message}`; console.error('ntfy:', e.message); }
@@ -691,6 +787,16 @@ async function api(req, res, parts) {
     const b = await readBody(req), S = db.settings, n = S.ntfy;
     if (b.season !== undefined) S.season = SEASON_OPTS.includes(b.season) ? b.season : 'auto';
     if (b.lang !== undefined) S.lang = LANG_OPTS.includes(b.lang) ? b.lang : 'auto';
+    if (b.sky && typeof b.sky === 'object') {
+      if (typeof b.sky.light === 'boolean') S.sky.light = b.sky.light;
+      if (b.sky.place === null) S.sky.place = null;
+      else if (b.sky.place !== undefined) {
+        const p = cleanPlace(b.sky.place);
+        if (!p) throw new Error('please pick a place from the list');
+        S.sky.place = p;
+      }
+      wxCache = null;
+    }
     if (b.ntfy && typeof b.ntfy === 'object') {
       const x = b.ntfy, wasOn = n.enabled && n.topic;
       const url = (v) => { v = String(v || '').trim(); if (v && !/^https?:\/\/[^\s]+$/i.test(v)) throw new Error('please enter an address starting with http:// or https://'); return v.slice(0, 200); };
@@ -705,7 +811,7 @@ async function api(req, res, parts) {
       if (typeof x.token === 'string' && x.token.trim()) n.token = x.token.trim().slice(0, 200);
       if (x.clearToken) n.token = '';
       if (x.appUrl !== undefined) n.appUrl = url(x.appUrl);
-      for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'discreet']) if (x[k] !== undefined) n[k] = !!x[k];
+      for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'risk', 'discreet']) if (x[k] !== undefined) n[k] = !!x[k];
       if (x.careAt !== undefined) n.careAt = int(x.careAt, 1, 9, 3);
       if (x.minStage !== undefined) n.minStage = int(x.minStage, 0, MAX_STAGE, 9);
       if (x.quietFrom !== undefined) n.quietFrom = int(x.quietFrom, 0, 23, 22);
@@ -714,6 +820,14 @@ async function api(req, res, parts) {
     }
     save();
     return send(res, 200, state());
+  }
+
+  if (parts[0] === 'weather' && method === 'GET') return send(res, 200, await weatherNow());
+  if (parts[0] === 'geocode' && method === 'GET') {
+    const q = String(new URL(req.url, 'http://x').searchParams.get('q') || '').trim().slice(0, 80);
+    if (q.length < 2) return send(res, 200, []);
+    try { return send(res, 200, await geocode(q, serverLang())); }
+    catch (e) { console.error('town search:', e.message); return send(res, 502, { error: 'the town search is not reachable right now' }); }
   }
 
   if (parts[0] === 'notify' && parts[1] === 'weekly' && method === 'POST') {
@@ -848,6 +962,14 @@ async function api(req, res, parts) {
       if (!db.stats.careDays.includes(day)) db.stats.careDays = [...db.stats.careDays, day].slice(-400);
       save(); refresh();
     }
+    return send(res, 200, state());
+  }
+
+  // if-then plans: what to do when it gets hard
+  if (sub === 'plans' && !subId && method === 'PUT') {
+    const plans = cleanPlans((await readBody(req)).plans);
+    if (plans.length) habit.plans = plans; else delete habit.plans;
+    save();
     return send(res, 200, state());
   }
 

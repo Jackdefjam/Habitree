@@ -63,9 +63,32 @@ and dates. Open it from the workbench (*❧ Herbarium*) or from a tree's story, 
 
 ![The herbarium](docs/herbarium.jpg)
 
+**If-then plans** – decide in advance what you will do when it gets hard: *If I get stressed
+in the evening, then I go outside for ten minutes.* Up to three plans per tree, with ideas taken
+from your own slip triggers. They are in the tree's story and on the SOS screen, right when
+you need them.
+
+**Tricky times** – Habitree looks at your slips of the last half year. If they cluster at one
+time of day (and perhaps on certain weekdays), the tree's story says so (*Often hard: Fri, Sat ·
+21:00–23:00*), the workbench shows a quiet note from half an hour before, and your phone gets
+a heads-up with your plan. Tapping it opens the SOS screen for that tree. In discreet mode the
+message carries neither the tree's name nor your plan.
+
+![An if-then plan and the heads-up on the workbench](docs/plan.jpg)
+
 **Weekly look back** – on Sunday evening your phone gets the week in numbers: days without a
 slip, checks, new stages, achievements, cravings ridden out and money kept – never a habit
 name. Switch it off or send it right away under ⚙ Settings.
+
+**Sky and weather** – the garden follows the time of day: morning light, a warm sunset and, at
+night, the moon in its real phase, stars and lit lanterns (the tea house glows too). Pick your
+town under ⚙ Settings → *Sky and weather* and the real weather comes in: rain, drizzle, snow,
+fog, thunderstorms with lightning, and trees that sway in strong wind – with matching garden
+sounds. The weather comes from [Open-Meteo](https://open-meteo.com) (free, no account); only
+the rough position of your town is sent, at most every 20 minutes. Without a town, sunrise and
+sunset are estimated from your time zone.
+
+![Sunset, a clear night with the moon, rain and snow](docs/sky.jpg)
 
 **Festivals** – four times a year the collection holds seasonal decorations. They are packed
 away when the festival ends (they stay where you put them) and come back the next year, and each
@@ -126,8 +149,8 @@ your streaks are getting longer, and a tip for your biggest trigger.
 
 **Phone reminders** – via [ntfy](https://ntfy.sh): when a tree needs care, reaches a new
 stage, an achievement unlocks, a visitor arrives or a good habit is still open at its reminder
-hour – and on Sunday evening a look back at your week. Quiet hours, and a discreet mode that
-never shows habit names (on by default).
+hour, a heads-up before a time that is often hard – and on Sunday evening a look back at your
+week. Quiet hours, and a discreet mode that never shows habit names (on by default).
 
 **English and German** – the whole app, including achievements, the tree's little chats,
 insights and phone reminders, in English or German. It follows the browser by default; pick a
@@ -308,6 +331,7 @@ node server.js            # http://localhost:6620   (Node 20+)
 | `DATA_DIR`     | `/data`   | Where `garden.json` is stored             |
 | `WIDGET_KEY`   | *(empty)* | Key for `/api/widget` when a password is set |
 | `NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN`, `APP_URL` | *(empty)* | Optional defaults for the notification settings (normally set in the app) |
+| `WEATHER_URL`, `GEOCODE_URL` | Open-Meteo | Weather and town search, e.g. a self-hosted Open-Meteo (`…/v1/forecast`, `…/v1/search`) |
 
 If you want to reach it from outside your home network, put it behind a VPN
 (Tailscale, WireGuard) or a reverse proxy with HTTPS, and set a password.

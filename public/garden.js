@@ -7,6 +7,7 @@ import { renderBonsai, getSeason } from './bonsai.js';
 import { sceneSVG, sceneThumb } from './scenes.js';
 import { f, smooth } from './paper.js';
 import { t, durShort, U, locale } from './i18n.js';
+import { lightAt, moonPhase, weatherOf, weatherLabel } from './sky.js';
 
 const Y0 = 0.42, Y1 = 0.97;            // usable ground (fractions of the scene height)
 const TREE_W = 20;                     // tree width in % at the front
@@ -25,6 +26,45 @@ let drawing = null;       // null | { pts: [] } while a stream is being drawn
 let sceneShown = null;
 let evShown;              // seasonal event the garden was last drawn for
 const els = new Map();    // key -> element
+
+// ---------- sky: time of day and real weather ----------
+let sky = { light: true, place: null, weather: null }; // from the settings and /api/weather
+let skyMin = -1, skyNow = null;
+// where the lamps sit in their decoration: x %, y %, size in % of the decoration's width, height ÷ width
+const LIGHTS = {
+  lantern: [[50, 47, 95]],
+  chochin: [[74, 51, 125]],
+  lanterns: [[17, 43, 30], [33.5, 48, 30], [50, 50, 30], [66.5, 48, 30], [83, 43, 30]],
+  bonbori: [[19, 28, 42], [81, 28, 42]],
+  teahouse: [[50, 68.5, 66, 0.36, 'front']], // the paper walls light up from inside
+};
+function addGlow(el, type) {
+  if (!LIGHTS[type]) return;
+  if (LIGHTS[type].some((l) => l[4] !== 'front')) el.classList.add('g-light');
+  for (const [x, y, w, a = 1, front] of LIGHTS[type]) {
+    const g = document.createElement('i');
+    g.className = front ? 'g-glow front' : 'g-glow';
+    g.style.cssText = `--gx:${x}%;--gy:${y}%;--gw:${w}%;--ga:${(1 / a).toFixed(3)}`;
+    el.appendChild(g);
+  }
+}
+const WX_ICON = { clear: '☀', clouds: '⛅', overcast: '☁', fog: '〰', drizzle: '☂', rain: '☂', heavy: '☔', storm: '⚡', snow: '❄' };
+export function setSky(next) {
+  sky = { ...sky, ...next };
+  skyMin = -1;
+  if (bgWrap) renderScene();
+}
+export const skyInfo = () => skyNow;
+function skyState(now = Date.now()) {
+  const m = Math.floor(now / 60000);
+  if (m === skyMin && skyNow) return skyNow;
+  skyMin = m;
+  const L = sky.light ? lightAt(now, sky.place) : { night: 0, warm: 0, morning: false };
+  const w = sky.place && sky.weather && !sky.weather.error && sky.weather.at && now - new Date(sky.weather.at).getTime() < 3 * 3600e3 ? sky.weather : null;
+  const wx = w ? weatherOf(w) : null;
+  skyNow = { night: L.night, warm: L.warm, morning: L.morning, moon: Math.round(moonPhase(now) * 40) / 40, wx, real: !!wx, weather: w, light: !!sky.light };
+  return skyNow;
+}
 
 const seenItems = () => { try { return JSON.parse(localStorage.getItem('bonsai.seenItems')) || null; } catch { return null; } };
 const setSeenItems = (v) => { try { localStorage.setItem('bonsai.seenItems', JSON.stringify(v)); } catch { /* ignore */ } };
@@ -70,12 +110,35 @@ function renderWater() {
 
 function renderScene() {
   const id = (st && st.garden.scene) || 'dawn', season = getSeason(), fw = fireworksNow(), ev = eventActive();
-  const key = `${id}:${season}:${fw}:${ev}`;
+  const sk = skyState(), wx = sk.wx;
+  const key = `${id}:${season}:${fw}:${ev}:${sk.night}:${sk.warm}:${sk.morning}:${sk.moon}:${wx ? `${wx.kind}:${Math.round(wx.cloud / 25)}:${wx.windy}:${Math.round(wx.wind / 10)}` : '-'}:${sk.light}`;
   if (sceneShown === key) return;
-  const { bg, fx } = sceneSVG(id, season, { fireworks: fw, event: ev });
+  const { bg, fx } = sceneSVG(id, season, { fireworks: fw, event: ev, sky: sk.light || wx ? sk : null });
   bgWrap.innerHTML = bg;
   fxWrap.innerHTML = fx;
   sceneShown = key;
+  // the garden itself: dimmer at night with the lamps lit, warmer at sunrise and sunset, a little grey in the rain
+  const night = id === 'night' ? (sk.light ? 0.7 : 0) : sk.night;
+  scene.classList.toggle('is-night', night >= 0.5);
+  scene.classList.toggle('windy', !!(wx && wx.windy));
+  scene.style.setProperty('--glow', String(Math.max(night, sk.morning ? 0 : sk.warm * 0.4)));
+  const f = [];
+  if (sk.warm && id !== 'night') f.push(`sepia(${(0.14 * sk.warm).toFixed(2)})`);
+  if (wx && wx.grey) f.push(wx.kind === 'fog' ? 'contrast(.88) brightness(1.03)' : 'saturate(.88) brightness(.97)');
+  if (night) f.push(`brightness(${(1 - 0.38 * night).toFixed(2)}) saturate(${(1 - 0.3 * night).toFixed(2)})`);
+  scene.style.setProperty('--obj-filter', f.join(' ') || 'none');
+  scene.style.setProperty('--obj-hover', [...f, 'brightness(1.05)'].join(' '));
+  scene.style.setProperty('--lamp-filter', night ? `brightness(${(1 - 0.12 * night).toFixed(2)})` : 'none');
+  // a small paper label with the real weather
+  const chip = root.querySelector('.g-sky');
+  if (chip) {
+    chip.hidden = !wx;
+    if (wx) {
+      const w = sk.weather, icon = wx.kind === 'clear' && night >= 0.5 ? '☾' : WX_ICON[wx.kind];
+      chip.textContent = `${icon} ${t(weatherLabel(w.code))}${w.temp !== null && w.temp !== undefined ? ` · ${Math.round(w.temp)} °C` : ''} · ${w.place}`;
+    }
+  }
+  opts.onSky?.(sk);
 }
 
 // ---------- setup ----------
@@ -102,6 +165,7 @@ export function initGarden(container, options) {
           <div class="g-empty" hidden><p>${t('Your garden is waiting for its first tree.')}</p><button class="primary" data-plant>${t('+ Plant a tree')}</button></div>
         </div>
       </div>
+      <div class="g-sky" hidden></div>
     </div>
     <div class="g-inv" hidden>
       <div class="g-inv-head"><b>${t('Horizon')}</b><span class="g-scene-sub"></span></div>
@@ -267,7 +331,7 @@ export function updateGarden(state) {
     const key = 'i:' + it.id;
     keep.add(key);
     let el = els.get(key);
-    if (!el) { el = make('item', key, (ITEMS[it.type]?.w || 6) * ITEM_SCALE); el.querySelector('.g-art').innerHTML = renderItem(it.type); el.title = ITEMS[it.type] ? t(ITEMS[it.type].name) : ''; }
+    if (!el) { el = make('item', key, (ITEMS[it.type]?.w || 6) * ITEM_SCALE); el.querySelector('.g-art').innerHTML = renderItem(it.type); el.title = ITEMS[it.type] ? t(ITEMS[it.type].name) : ''; addGlow(el, it.type); }
     if (!(drag && drag.el === el)) { el._obj = it; place(el); }
   }
   for (const [key, el] of els) if (!keep.has(key)) { el.remove(); el._tag?.remove(); els.delete(key); if (selected === key) select(null); }
@@ -436,6 +500,7 @@ function addItem(type) {
   const el = make('item', 'i:' + it.id, ITEMS[type].w * ITEM_SCALE);
   el.querySelector('.g-art').innerHTML = renderItem(type);
   el.title = t(ITEMS[type].name);
+  addGlow(el, type);
   el._obj = it;
   place(el);
   el.classList.add('pop');

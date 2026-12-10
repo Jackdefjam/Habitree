@@ -332,6 +332,58 @@ export function currentStart(h) {
   return ts(r.length ? r[r.length - 1].at : h.startedAt);
 }
 
+// ---------- tricky times ----------
+// When slips tend to come: the two (or, if that is too narrow, three) hours of the day that hold most
+// slips of the last half year – at least three of them and 40 % of all. If those slips also cluster on
+// one to three weekdays, only those days count. Hours and weekdays are the local time of the caller.
+export const RISK_LOOKBACK = 183 * DAY;
+export function riskOf(h, now = Date.now()) {
+  const slips = (h.relapses || []).map((r) => new Date(r.at)).filter((d) => d.getTime() <= now && d.getTime() > now - RISK_LOOKBACK);
+  if (slips.length < 3) return null;
+  const hours = Array(24).fill(0);
+  for (const d of slips) hours[d.getHours()]++;
+  for (const width of [2, 3]) {
+    let best = 0, from = 0;
+    for (let s = 0; s < 24; s++) {
+      let n = 0;
+      for (let k = 0; k < width; k++) n += hours[(s + k) % 24];
+      if (n > best || (n === best && hours[s] > hours[from])) { best = n; from = s; }
+    }
+    if (best < 3 || best < slips.length * 0.4) continue;
+    const inside = slips.filter((d) => (d.getHours() - from + 24) % 24 < width);
+    const wd = Array(7).fill(0);
+    for (const d of inside) wd[d.getDay()]++;
+    const order = [0, 1, 2, 3, 4, 5, 6].sort((a, b) => wd[b] - wd[a]);
+    let days = null;
+    for (const k of [1, 2, 3]) {
+      const top = order.slice(0, k), n = top.reduce((a, i) => a + wd[i], 0);
+      if (top.every((i) => wd[i] >= 2) && n >= Math.max(3, inside.length * 0.75)) { days = top.sort((a, b) => a - b); break; }
+    }
+    return { from, to: (from + width) % 24, hours: width, days, count: inside.length, total: slips.length };
+  }
+  return null;
+}
+// the tricky window that is running now or comes next: { start, end } as timestamps
+export function riskWindow(r, now = Date.now()) {
+  if (!r) return null;
+  const base = new Date(now);
+  for (let off = -1; off <= 8; off++) {
+    const s = new Date(base.getFullYear(), base.getMonth(), base.getDate() + off, r.from);
+    if (r.days && !r.days.includes(s.getDay())) continue;
+    const start = s.getTime(), end = start + r.hours * HOUR;
+    if (end > now) return { start, end };
+  }
+  return null;
+}
+
+// if-then plans for a tree: what to do when it gets hard
+export function cleanPlans(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 10).map((p) => ({
+    if: String((p && p.if) ?? '').replace(/\s+/g, ' ').trim().slice(0, 120),
+    then: String((p && p.then) ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
+  })).filter((p) => p.then).slice(0, 3);
+}
+
 export function context(state, now) {
   const hs = (state.habits || []).map((h) => {
     const s = streaksOf(h, now);

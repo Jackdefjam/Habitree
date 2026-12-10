@@ -2,16 +2,17 @@ import {
   STAGES, MAX_STAGE, stageInfo, PALETTES, ITEMS, ACHIEVEMENTS, CATS, context, progress,
   newlyUnlocked, unlockedPalettes, achievementFor, streaksOf, currentStart, DAY, HOUR, MIN, SCENES, wildOf, WILD_MAX,
   seasonOf, ordersOf, orderAt, SHAPES, achText,
-  goodStats, GROW, MAX_GROW, PLANTS, dayKey, addDays, eventActive,
+  goodStats, GROW, MAX_GROW, PLANTS, dayKey, addDays, eventActive, riskOf, riskWindow,
 } from './game.js';
 import { renderPlant, plantSample } from './plants.js';
 import * as Cal from './calendar.js';
 import { t, tn, lc, has, nf, U, locale, getLang, setLang, pickLang, translateDom, durShort } from './i18n.js';
 import { sceneThumb } from './scenes.js';
+import { weatherLabel } from './sky.js';
 import * as Care from './care.js';
 import * as Orders from './topiary.js';
 import * as Studio from './studio.js';
-import { renderInsights, TRIGGERS } from './insights.js';
+import { renderInsights, TRIGGERS, categorize } from './insights.js';
 import { renderBonsai, setSeason, getSeason } from './bonsai.js';
 import { renderItem, paletteArt } from './items.js';
 import * as Garden from './garden.js';
@@ -145,6 +146,8 @@ function setState(s) {
     gardenId: s.gardenId || null, storage: s.storage || null,
   };
   setSeason(effectiveSeason());
+  const sk = state.settings.sky || {};
+  Garden.setSky({ light: sk.light !== false, place: sk.place || null, ...(sk.place ? {} : { weather: null }) });
   Garden.initSeen(state.achievements);
   renderTrees();
   Garden.updateGarden(state);
@@ -244,6 +247,7 @@ function renderTrees() {
             <div class="stage"><b class="lvl"></b><span class="sname"></span></div>
             <div class="bar"><i></i></div>
             <div class="next"></div>
+            <p class="risk-now" hidden></p>
             <button class="sos-btn"><span class="sos-ico" aria-hidden="true">≋</span> ${t('Craving? Breathe with me')}</button>
             <div class="bench-actions">
               <button class="act act-care"><span class="ico">✂</span><span>${t('Care')}</span><i class="act-badge" hidden></i></button>
@@ -409,7 +413,110 @@ function updateCard(h, now) {
   $('.quit-info .sname').textContent = t(info.name);
   $('.quit-info .bar > i').style.width = (info.progress * 100).toFixed(2) + '%';
   $('.quit-info .next').textContent = info.next ? t('{stage} in {time}', { stage: t(info.next.name), time: countdown(info.remaining) }) : t('Fully grown – eternal');
+  updateRiskNote(h, now);
 }
+
+// ---------- tricky times and if-then plans ----------
+const hh = (h) => `${String(h).padStart(2, '0')}:00`;
+const wdName = (d) => new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(new Date(2024, 0, 7 + d)); // 7 Jan 2024 was a Sunday
+function riskText(r) {
+  const when = r.days ? r.days.map(wdName).join(', ') : t('daily');
+  return t('Often hard: {when} · {time} ({n} of {m} slips in the last six months)', { when, time: `${hh(r.from)}–${hh(r.to)}`, n: r.count, m: r.total });
+}
+const planHTML = (p) => t('If {if}, then {then}.', { if: `<b>${esc(p.if || t('the craving comes'))}</b>`, then: `<b>${esc(p.then)}</b>` });
+
+// a quiet note on the workbench from half an hour before a tricky time until it is over
+let riskKey = '';
+function updateRiskNote(h, now) {
+  const el = $('.risk-now');
+  if (!el) return;
+  const key = `${h.id}:${h.relapses.length}:${JSON.stringify(h.plans || [])}:${Math.floor(now / MIN)}:${getLang()}`;
+  if (key === riskKey) return;
+  riskKey = key;
+  const w = riskWindow(riskOf(h, now), now);
+  const on = !!w && now >= w.start - 30 * MIN && now < w.end;
+  el.hidden = !on;
+  if (!on) return;
+  const plan = (h.plans || [])[0];
+  el.innerHTML = `<b>⏳ ${now < w.start ? esc(t('From {time} it often gets hard.', { time: hh(new Date(w.start).getHours()) })) : esc(t('This is often a hard time.'))}</b>`
+    + (plan ? `<span>${planHTML(plan)}</span>` : `<button class="link" data-plan>${t('+ Make a plan')}</button>`);
+  const b = $('[data-plan]', el);
+  if (b) b.onclick = () => openPlan(h.id);
+}
+
+const IF_IDEAS = { stress: 'I feel stressed', boredom: 'I am bored', tired: 'I am tired', social: 'others around me do it', mood: 'I feel low',
+  reward: 'I want to reward myself', craving: 'the craving comes', routine: 'I slip into autopilot', work: 'I get home from work' };
+const THEN_FOR = { stress: 'I go outside for ten minutes', boredom: 'I call or text someone', tired: 'I go to bed early', social: 'I drink a big glass of water',
+  mood: 'I write down how I feel', reward: 'I make myself a cup of tea', craving: 'I open the SOS button and breathe', routine: 'I put my phone in another room',
+  work: 'I go outside for ten minutes' };
+const THEN_IDEAS = ['I go outside for ten minutes', 'I open the SOS button and breathe', 'I drink a big glass of water', 'I call or text someone',
+  'I write down how I feel', 'I put my phone in another room', 'I make myself a cup of tea', 'I brush my teeth', 'I do ten squats', 'I go to bed early'];
+
+let planId = null, planFocus = null;
+function openPlan(id) {
+  const h = state.habits.find((x) => x.id === id);
+  if (!h) return;
+  planId = id;
+  $('#planFor').textContent = h.name;
+  // the tree's own triggers come first
+  const count = {};
+  for (const r of h.relapses) for (const c of categorize(r)) count[c] = (count[c] || 0) + 1;
+  const top = Object.keys(IF_IDEAS).sort((a, b) => (count[b] || 0) - (count[a] || 0));
+  const risk = riskOf(h);
+  const ifs = [...(risk ? [t('it gets to {hour}:00', { hour: risk.from })] : []), ...top.map((k) => t(IF_IDEAS[k]))].slice(0, 7);
+  const thens = [...new Set([...top.filter((k) => count[k]).map((k) => THEN_FOR[k]), ...THEN_IDEAS])].map((k) => t(k)).slice(0, 8);
+  $('#ideasIf').innerHTML = ifs.map((x) => `<button type="button" class="chip" data-idea="if">${esc(x)}</button>`).join('');
+  $('#ideasThen').innerHTML = thens.map((x) => `<button type="button" class="chip" data-idea="then">${esc(x)}</button>`).join('');
+  const plans = (h.plans || []).length ? h.plans : [{ if: '', then: '' }];
+  $('#planRows').innerHTML = '';
+  plans.forEach((p) => addPlanRow(p));
+  planFocus = null;
+  $('#planDlg').showModal();
+}
+function addPlanRow(p = { if: '', then: '' }) {
+  const rows = $('#planRows');
+  if (rows.children.length >= 3) return null;
+  const row = document.createElement('div');
+  row.className = 'plan-row';
+  row.innerHTML = `<label><span>${t('If …')}</span><input name="if" maxlength="120" autocomplete="off" placeholder="${esc(t('I get stressed in the evening'))}"></label>
+    <label><span>${t('… then')}</span><input name="then" maxlength="160" autocomplete="off" placeholder="${esc(t('I go outside for ten minutes'))}"></label>
+    <button type="button" class="plan-del" aria-label="${t('Remove')}" title="${t('Remove')}">×</button>`;
+  row.querySelector('[name=if]').value = p.if || '';
+  row.querySelector('[name=then]').value = p.then || '';
+  row.querySelectorAll('input').forEach((i) => i.addEventListener('focus', () => { planFocus = i; }));
+  row.querySelector('.plan-del').onclick = () => {
+    if (rows.children.length > 1) row.remove(); else row.querySelectorAll('input').forEach((i) => { i.value = ''; });
+    planUi();
+  };
+  rows.appendChild(row);
+  planUi();
+  return row;
+}
+const planUi = () => { $('#planMore').hidden = $('#planRows').children.length >= 3; };
+$('#planMore').onclick = () => { const row = addPlanRow(); if (row) row.querySelector('input').focus(); };
+$('#planDlg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-idea]');
+  if (!b) return;
+  const kind = b.dataset.idea;
+  // into the field you were in – or the first empty one, or a new row
+  let input = planFocus && planFocus.name === kind && planFocus.isConnected ? planFocus : $$(`#planRows [name=${kind}]`).find((i) => !i.value.trim());
+  if (!input) { const row = addPlanRow(); input = row && row.querySelector(`[name=${kind}]`); }
+  if (!input) input = $$(`#planRows [name=${kind}]`).pop();
+  input.value = b.textContent;
+  planFocus = input;
+  const next = kind === 'if' ? input.closest('.plan-row').querySelector('[name=then]') : null;
+  if (next && !next.value.trim()) next.focus(); else input.focus();
+});
+$('#planForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const plans = $$('#planRows .plan-row').map((row) => ({ if: row.querySelector('[name=if]').value, then: row.querySelector('[name=then]').value }));
+  if (plans.some((p) => p.if.trim() && !p.then.trim())) { toast({ title: t('Almost there'), text: t('Each plan needs a “then” – what will you do?') }); return; }
+  try {
+    setState(await api(`habits/${planId}/plans`, { method: 'PUT', body: { plans } }));
+    $('#planDlg').close();
+    if ($('#detailDlg').open && detailId === planId) openDetail(planId);
+  } catch (err) { toast({ title: t('Could not save'), text: err.message }); }
+};
 
 // ---------- good habits on the workbench ----------
 const weekdayShort = (k) => new Intl.DateTimeFormat(locale(), { weekday: 'narrow' }).format(new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)));
@@ -583,6 +690,7 @@ function tick() {
     if (state.settings && effectiveSeason() !== getSeason()) setState(state);
   }
   updateVisitor(now);
+  refreshWeather();
   allItems().forEach((h) => updateCard(h, now));
   Garden.tick(now);
   updateSummary(now);
@@ -683,9 +791,13 @@ const SOUND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3
 let soundWant = LS.get('sound', 'off') === 'on';
 function soundScene() {
   const g = state.garden || {}, types = new Set((g.items || []).map((it) => it.type));
+  const sk = Garden.skyInfo(), wx = sk && sk.wx;
   Sound.setScene({
     water: (g.streams || []).length > 0 || ['koi', 'basin', 'shishi'].some((k) => types.has(k)),
-    shishi: types.has('shishi'), season: effectiveSeason() || 'summer', night: g.scene === 'night',
+    shishi: types.has('shishi'), season: effectiveSeason() || 'summer',
+    night: g.scene === 'night' || !!(sk && sk.light && sk.night >= 0.5),
+    rain: wx ? ({ drizzle: 1, rain: 2, heavy: 3, storm: 3 }[wx.kind] || 0) : 0,
+    storm: !!(wx && wx.kind === 'storm'), windy: !!(wx && wx.windy),
   });
 }
 function soundUi() {
@@ -987,6 +1099,7 @@ function openSOS(id) {
   $('#sosArt').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false, zoom: true, style: h.style });
   const why = [];
   if (h.reason) why.push(`<p class="sos-reason">${esc(quote(h.reason))}</p>`);
+  if ((h.plans || []).length) why.push(`<div class="sos-plan"><span>${t('Your plan')}</span>${h.plans.map((p) => `<p>${planHTML(p)}</p>`).join('')}</div>`);
   why.push(`<p>${esc(t('Your streak: {time} · stage {n}', { time: human(ms), n: info.index }))}${info.next ? '<br>' + esc(t('“{stage}” in {time}', { stage: t(info.next.name), time: human(info.remaining) })) : ''}</p>`);
   if (h.costPerDay) why.push(`<p>${esc(t('Kept so far: {money}', { money: money((h.costPerDay * ms) / DAY) }))}</p>`);
   $('#sosWhy').innerHTML = why.join('');
@@ -1076,6 +1189,7 @@ function openDetail(id) {
   const recent = all.slice(-40);
   const log = [...h.relapses].reverse();
   const bestStage = stageInfo(best).index;
+  const risk = riskOf(h, now);
   const wasOpen = $('#detailDlg').open;
   const pathScroll = $('#dPath')?.scrollLeft;
 
@@ -1103,6 +1217,10 @@ function openDetail(id) {
         <div class="streaks" title="${t('Each bar is one streak, the green one is now')}">
           ${recent.map((s, i) => `<i class="${i === recent.length - 1 ? 'cur' : ''}" style="height:${Math.max(4, (s / max) * 100).toFixed(1)}%"></i>`).join('')}
         </div>
+        <div class="section-title section-row">${t('If-then plan')}<button class="link" id="dPlan">${(h.plans || []).length ? t('Edit plan') : t('+ Make a plan')}</button></div>
+        ${risk ? `<p class="risk-line">⏳ ${esc(riskText(risk))}</p>` : ''}
+        ${(h.plans || []).length ? `<ul class="plans">${h.plans.map((p) => `<li>${planHTML(p)}</li>`).join('')}</ul>`
+          : `<p class="muted small plan-empty">${t('Decide now what you will do when it gets hard – for example: if I get stressed in the evening, then I go outside for ten minutes.')}</p>`}
         <div class="section-title">${t('Slips')}</div>
         ${log.length ? `<ul class="log">${log.map((r) => `<li><div><div class="when">${dateFmt.format(new Date(r.at))}</div>${r.tags && r.tags.length ? `<div class="log-tags">${r.tags.map((tag) => `<span>${esc(t((TRIGGERS.find((x) => x.id === tag) || { label: tag }).label))}</span>`).join('')}</div>` : ''}${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}</div>
           <button data-del-relapse="${r.id}" title="${t('Remove this entry')}" aria-label="${t('Remove')}">×</button></li>`).join('')}</ul>`
@@ -1119,6 +1237,7 @@ function openDetail(id) {
   $('#dEdit').onclick = () => openHabitForm(id);
   $('#dRelapse').onclick = () => openRelapse(id);
   $('#dSOS').onclick = () => { $('#detailDlg').close(); openSOS(id); };
+  $('#dPlan').onclick = () => openPlan(id);
   if ($('#dHerb')) $('#dHerb').onclick = () => openHerbarium(id);
   $('#dCare').onclick = () => { $('#detailDlg').close(); openCareFor(id); };
   $('#dShape').onclick = () => { $('#detailDlg').close(); Studio.openStudio(h); };
@@ -1268,8 +1387,17 @@ $('#loginForm').addEventListener('submit', async (e) => {
     e.target.reset();
     $('#loginError').textContent = '';
     await refresh();
+    openFromHash();
   } catch { $('#loginError').textContent = t('That is not the password.'); }
 });
+// a heads-up on the phone links to …#sos=<tree>: open the SOS for that tree right away
+function openFromHash() {
+  const m = /^#sos=([\w-]{1,64})$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (state.habits.some((h) => h.id === m[1])) { $$('dialog[open]').forEach((d) => d.close()); openSOS(m[1]); }
+}
+window.addEventListener('hashchange', openFromHash);
 $('#logoutBtn').onclick = async () => {
   await api('logout', { method: 'POST' });
   setState({ habits: [], garden: { items: [], trees: {} }, achievements: {} });
@@ -1302,6 +1430,10 @@ function openSettings() {
   safetyNote();
   f.lang.value = st.lang || 'auto';
   f.season.value = st.season || 'auto';
+  f.skyLight.checked = (st.sky || {}).light !== false;
+  f.skyQ.value = '';
+  $('#skyResults').innerHTML = '';
+  skyCurrent();
   $('#soundGroup').hidden = !Sound.supported();
   f.soundOn.checked = soundWant;
   f.soundVol.value = LS.get('soundVol', 0.6);
@@ -1315,7 +1447,7 @@ function openSettings() {
   if ($('#clearToken')) $('#clearToken').onclick = () => { f.dataset.clearToken = '1'; $('#tokenState').textContent = t('The token will be removed when you save.'); };
   delete f.dataset.clearToken;
   f.appUrl.value = n.appUrl || location.origin;
-  for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'discreet']) f[k].checked = n[k] !== false;
+  for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'risk', 'discreet']) f[k].checked = n[k] !== false;
   f.quietFrom.value = n.quietFrom ?? 22;
   f.quietTo.value = n.quietTo ?? 8;
   $('#ntfyError').textContent = state.settings.notifyError ? t('Last problem: {msg}', { msg: state.settings.notifyError }) : '';
@@ -1330,15 +1462,67 @@ function settingsBody() {
   return {
     lang: f.lang.value,
     season: f.season.value,
+    sky: { light: f.skyLight.checked },
     ntfy: {
       enabled: f.enabled.checked, url: f.url.value, topic: f.topic.value, appUrl: f.appUrl.value,
       ...(f.token.value ? { token: f.token.value } : {}), ...(f.dataset.clearToken ? { clearToken: true } : {}),
-      care: f.care.checked, stages: f.stages.checked, achievements: f.achievements.checked, orders: f.orders.checked, weekly: f.weekly.checked, discreet: f.discreet.checked,
+      care: f.care.checked, stages: f.stages.checked, achievements: f.achievements.checked, orders: f.orders.checked, weekly: f.weekly.checked, risk: f.risk.checked, discreet: f.discreet.checked,
       quietFrom: +f.quietFrom.value, quietTo: +f.quietTo.value,
     },
   };
 }
 $('#settingsBtn').onclick = openSettings;
+
+// ---------- sky and weather ----------
+let wxAt = 0, wxBusy = false;
+async function refreshWeather(force = false) {
+  const p = state.settings && state.settings.sky && state.settings.sky.place;
+  if (!p) return;
+  if (wxBusy || (!force && Date.now() - wxAt < 15 * MIN)) return;
+  wxBusy = true;
+  wxAt = Date.now();
+  try {
+    const w = await api('weather');
+    Garden.setSky({ weather: w && !w.error && w.code !== undefined ? w : null });
+    if ($('#settingsDlg').open) skyCurrent(w);
+  } catch { /* the garden keeps its usual sky */ }
+  finally { wxBusy = false; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshWeather(); });
+function skyCurrent(w = null) {
+  const p = (state.settings.sky || {}).place, el = $('#skyCurrent');
+  if (!p) { el.textContent = t('Off – search for your town to see real rain, snow and fog in the garden.'); return; }
+  const info = Garden.skyInfo(), now = w && !w.error ? w : info && info.weather;
+  const label = now ? ` – ${t(weatherLabel(now.code))}${now.temp !== null && now.temp !== undefined ? `, ${Math.round(now.temp)} °C` : ''}` : (w && w.error ? ` – ${t('no weather right now')}` : '');
+  el.innerHTML = `${esc(t('Weather from {place}', { place: p.name }))}${esc(label)} · <button type="button" class="link" id="skyRemove">${t('remove')}</button>`;
+  $('#skyRemove').onclick = () => setPlace(null);
+}
+async function setPlace(place) {
+  try {
+    setState(await api('settings', { method: 'PUT', body: { sky: { place } } }));
+    $('#skyResults').innerHTML = '';
+    $('#settingsForm').skyQ.value = '';
+    skyCurrent();
+    if (place) await refreshWeather(true); else Garden.setSky({ weather: null });
+  } catch (err) { $('#skyCurrent').textContent = err.message; }
+}
+async function searchPlace() {
+  const q = $('#settingsForm').skyQ.value.trim();
+  if (q.length < 2) return;
+  $('#skyResults').innerHTML = `<span class="muted small">${t('Searching…')}</span>`;
+  try {
+    const list = await api('geocode?q=' + encodeURIComponent(q));
+    $('#skyResults').innerHTML = list.length
+      ? list.map((x, i) => `<button type="button" class="chip" data-i="${i}">${esc(x.name)}${x.region ? ` <small>${esc(x.region)}</small>` : ''}</button>`).join('')
+      : `<span class="muted small">${t('No town found – try another spelling.')}</span>`;
+    $$('#skyResults [data-i]').forEach((b) => b.onclick = () => { const x = list[+b.dataset.i]; setPlace({ name: x.name, lat: x.lat, lon: x.lon }); });
+  } catch (err) { $('#skyResults').innerHTML = `<span class="muted small">${esc(err.message)}</span>`; }
+}
+$('#skySearch').onclick = searchPlace;
+$('#settingsForm').skyQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchPlace(); } });
+$('#settingsForm').skyLight.onchange = async (e) => {
+  try { setState(await api('settings', { method: 'PUT', body: { sky: { light: e.target.checked } } })); } catch { /* saved with the form */ }
+};
 $('#settingsForm').enabled.onchange = (e) => $('#settingsForm .ntfy-fields').classList.toggle('off', !e.target.checked);
 $('#randTopic').onclick = () => {
   const a = new Uint8Array(9); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; });
@@ -1504,6 +1688,7 @@ Garden.initGarden($('#view-garden'), {
   onTree: (id) => openDetail(id),
   onPlant: () => openHabitForm(),
   onSeen: () => updateBadges(),
+  onSky: () => soundScene(),
   save: async (garden) => {
     try { setState(await api('garden', { method: 'PUT', body: garden })); } catch (err) { alertSoft(err.message); }
   },
@@ -1519,4 +1704,5 @@ Garden.initGarden($('#view-garden'), {
   if (s.authRequired && !s.authed) return showLogin();
   await refresh();
   Garden.onShow();
+  openFromHash();
 })();
