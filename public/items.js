@@ -36,6 +36,7 @@ function fish(x, y, rot, body, patch) {
 }
 
 const ART = {
+  wishlantern: [80, 150, () => wishLantern(0.6)],
   rock: [100, 100, () =>
     rings(50, 94, [[36, 7], [46, 9.5]]) + gshadow(51, 95, 24, 4) +
     G(fold('M30,96 L25,72 L33,50 L48,33 L62,36 L72,55 L76,78 L71,96Z', C.stoneL, C.stone) +
@@ -497,6 +498,30 @@ export const itemBox = (type) => ART[type] || ART.rock;
 export function renderItem(type) {
   const [w, h, draw] = itemBox(type);
   return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" class="item" overflow="visible">${draw()}</svg>`;
+}
+
+// The wish lantern: a paper floor lantern whose paper fills with golden light as the savings for the
+// next goal grow (fill 0…1). Full, it shines and gets a little star.
+function wishLantern(fill) {
+  const k = Math.max(0, Math.min(1, fill)), top = 46, bottom = 122, hgt = Math.round((bottom - top) * k);
+  const lit = hgt > 0 ? `<path d="M19,${bottom - hgt} h42 v${hgt} h-42Z" fill="#f3d27a"/><path d="M19,${bottom - hgt} h21 v${hgt} h-21Z" fill="#f7df96"/>`
+    + `<path d="M19,${bottom - hgt} h42" stroke="#fbeab6" stroke-width="1.6"/>` : '';
+  return gshadow(40, 149, 24, 3.4)
+    + (k >= 1 ? `<circle cx="40" cy="84" r="44" fill="#f6d68b" opacity=".3"/>` : '')
+    + G(
+      fold(rect(17, 124, 5, 25), C.woodL, C.wood) + fold(rect(58, 124, 5, 25), C.woodL, C.wood)
+      + fold(rect(12, 120, 56, 6), C.woodL, C.wood, 'cpT')
+      + fold(rect(17, 44, 46, 78), C.paper, C.paperD)
+      + lit
+      + `<g stroke="${C.paperDD}" stroke-width="1" opacity=".9"><path d="M17,70 h46 M17,96 h46 M40,44 v78"/></g>`
+      + `<g fill="none" stroke="${C.goldD}" opacity=".85"><circle cx="40" cy="83" r="7" stroke-width="2.2"/><path d="M37.6,80.6 h4.8 v4.8 h-4.8Z" stroke-width="1.5"/></g>`
+      + fold(rect(15, 42, 4, 82), C.woodL, C.woodD) + fold(rect(61, 42, 4, 82), C.woodL, C.woodD)
+      + fold('M9,44 L71,44 L63,33 L17,33Z', C.roof, C.roofD, 'cpT')
+      + fold(rect(35, 26, 10, 7), C.roof, C.roofD, 'cpT'))
+    + (k >= 1 ? P(star(40, 18, 6.5), C.goldL) : '');
+}
+export function renderWishLantern(fill = 0) {
+  return `<svg viewBox="0 0 80 150" xmlns="http://www.w3.org/2000/svg" class="item" overflow="visible">${wishLantern(fill)}</svg>`;
 }
 
 // Small "pad" showing a leaf colour (used for palette rewards)

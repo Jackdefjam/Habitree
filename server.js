@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ITEMS, SCENES, PALETTES, MAX_STAGE, newlyUnlocked, unlockedItems, unlockedPalettes, unlockedScenes, wildOf, currentStart, stageInfo,
   ACHIEVEMENTS, SHAPES, ordersOf, takeOrder, orderAt, cleanStyle, styleIsNatural, potTierFor, streaksOf, achText,
-  PLANTS, goodStats, DAY_RE, addDays, isEventItem, STAGES, weekOf, parseDay, dayKey, riskOf, riskWindow, cleanPlans,
+  PLANTS, goodStats, DAY_RE, addDays, isEventItem, STAGES, weekOf, parseDay, dayKey, riskOf, riskWindow, cleanPlans, jarOf,
 } from './public/game.js';
 import { tl, pickLang, acceptLang, durShort, locale, LANGS } from './public/i18n.js';
 
@@ -81,12 +81,14 @@ function load() {
 }
 
 // fills in everything a garden needs (also used for restored backups)
+const NO_CONTACT = { name: '', phone: '', via: 'sms', text: '' }; // the trusted person in the SOS screen
 function normalize(db) {
   db.version = 2;
   db.secret ||= crypto.randomBytes(32).toString('hex');
   db.id ||= crypto.randomUUID(); // names this garden, so a browser can tell a fresh, empty server from a garden emptied on purpose
   db.habits ||= [];
   db.good ||= [];
+  db.goals ||= [];
   db.garden ||= defaultGarden();
   db.garden.trees ||= {};
   db.garden.items ||= [];
@@ -105,10 +107,12 @@ function normalize(db) {
   db.settings.ntfy = {
     enabled: !!process.env.NTFY_TOPIC, url: process.env.NTFY_URL || 'https://ntfy.sh', topic: process.env.NTFY_TOPIC || '',
     token: process.env.NTFY_TOKEN || '', appUrl: process.env.APP_URL || '',
-    care: true, careAt: 3, stages: true, minStage: 9, achievements: true, orders: true, weekly: true, risk: true, discreet: true, quietFrom: 22, quietTo: 8,
+    care: true, careAt: 3, stages: true, minStage: 9, achievements: true, orders: true, weekly: true, risk: true, goals: true, discreet: true, quietFrom: 22, quietTo: 8,
     ...(db.settings.ntfy || {}),
   };
   db.settings.sky = { light: true, place: null, ...(db.settings.sky || {}) };
+  db.settings.contact = { ...NO_CONTACT, ...(db.settings.contact || {}) };
+  if (typeof db.settings.reflect !== 'boolean') db.settings.reflect = true;
   db.notify ||= null;
   return db;
 }
@@ -124,12 +128,40 @@ function save() {
 
 // record achievements that have been reached (they stay unlocked forever)
 function refresh() {
-  const fresh = newlyUnlocked(db, Date.now());
-  if (Object.keys(fresh).length) { Object.assign(db.achievements, fresh); save(); }
+  const now = Date.now();
+  const fresh = newlyUnlocked(db, now);
+  let changed = Object.keys(fresh).length > 0;
+  if (changed) Object.assign(db.achievements, fresh);
+  // savings goals the jar now covers
+  const jar = jarOf(db, now);
+  for (const g of db.goals) if (!g.reachedAt && !g.redeemedAt && jar.balance >= g.amount) { g.reachedAt = new Date(now).toISOString(); changed = true; }
+  if (changed) save();
 }
 function publicSettings() {
   const { token, ...ntfy } = db.settings.ntfy;
-  return { season: db.settings.season, lang: db.settings.lang, sky: db.settings.sky, ntfy: { ...ntfy, tokenSet: !!token }, notifyError: (db.notify && db.notify.error) || null };
+  return { season: db.settings.season, lang: db.settings.lang, sky: db.settings.sky, contact: db.settings.contact, reflect: db.settings.reflect,
+    ntfy: { ...ntfy, tokenSet: !!token }, notifyError: (db.notify && db.notify.error) || null };
+}
+
+// ---------- savings goals and the trusted person ----------
+function cleanGoal(g) {
+  const name = String((g && g.name) ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const amount = Math.round(Number(g && g.amount) * 100) / 100;
+  if (!name || !isFinite(amount) || amount < 1 || amount > 1e7) return null;
+  return { name, amount };
+}
+function cleanContact(c, base = NO_CONTACT) {
+  if (!c || typeof c !== 'object') return { ...base };
+  const out = { ...base };
+  if (c.name !== undefined) out.name = String(c.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (c.phone !== undefined) {
+    const p = String(c.phone ?? '').trim().slice(0, 32);
+    if (p && !/^\+?[\d\s()/.-]{3,32}$/.test(p)) throw new Error('please enter the phone number with digits only');
+    out.phone = p;
+  }
+  if (c.via !== undefined) out.via = c.via === 'whatsapp' ? 'whatsapp' : 'sms';
+  if (c.text !== undefined) out.text = String(c.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  return out;
 }
 
 // ---------- sky and weather ----------
@@ -243,7 +275,7 @@ const countsOf = (d) => ({
 function exportOf(d, exportedAt = new Date().toISOString()) {
   const { token, ...ntfy } = d.settings.ntfy || {};
   const { seenLang, ...settings } = d.settings;
-  return { app: 'habitree', format: 1, exportedAt, habits: d.habits, good: d.good || [], garden: d.garden, achievements: d.achievements, stats: d.stats, settings: { ...settings, ntfy } };
+  return { app: 'habitree', format: 1, exportedAt, habits: d.habits, good: d.good || [], goals: d.goals || [], garden: d.garden, achievements: d.achievements, stats: d.stats, settings: { ...settings, ntfy } };
 }
 
 const ID_RE = /^[\w-]{1,64}$/;
@@ -326,7 +358,7 @@ function importOf(raw) {
   // settings come back too – except the ntfy token, which never leaves the server
   const rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {}, rn = rs.ntfy && typeof rs.ntfy === 'object' ? rs.ntfy : {};
   const ntfy = { ...db.settings.ntfy };
-  for (const k of ['enabled', 'care', 'stages', 'achievements', 'orders', 'weekly', 'risk', 'discreet']) if (typeof rn[k] === 'boolean') ntfy[k] = rn[k];
+  for (const k of ['enabled', 'care', 'stages', 'achievements', 'orders', 'weekly', 'risk', 'goals', 'discreet']) if (typeof rn[k] === 'boolean') ntfy[k] = rn[k];
   if (typeof rn.url === 'string' && /^https?:\/\/\S+$/i.test(rn.url)) ntfy.url = rn.url.slice(0, 200);
   if (typeof rn.appUrl === 'string' && (!rn.appUrl || /^https?:\/\/\S+$/i.test(rn.appUrl))) ntfy.appUrl = rn.appUrl.slice(0, 200);
   if (typeof rn.topic === 'string' && (!rn.topic || /^[A-Za-z0-9_-]{1,64}$/.test(rn.topic))) ntfy.topic = rn.topic;
@@ -339,14 +371,29 @@ function importOf(raw) {
     light: typeof rsky.light === 'boolean' ? rsky.light : db.settings.sky.light,
     place: rsky.place === null ? null : cleanPlace(rsky.place) || db.settings.sky.place,
   };
+  let contact = db.settings.contact;
+  try { if (rs.contact) contact = cleanContact(rs.contact); } catch { /* a broken number: keep the current person */ }
   const settings = {
     season: SEASON_OPTS.includes(rs.season) ? rs.season : db.settings.season,
     lang: LANG_OPTS.includes(rs.lang) ? rs.lang : db.settings.lang,
     seenLang: db.settings.seenLang,
     sky,
+    contact,
+    reflect: typeof rs.reflect === 'boolean' ? rs.reflect : db.settings.reflect,
     ntfy,
   };
-  return { habits, good, garden, achievements, stats, settings, exportedAt: isoOf(raw.exportedAt) };
+  const goalIds = new Set();
+  const goals = (Array.isArray(raw.goals) ? raw.goals : []).slice(0, 30).map((g) => {
+    const c = g && typeof g === 'object' ? cleanGoal(g) : null;
+    if (!c) return null;
+    let id = typeof g.id === 'string' && ID_RE.test(g.id) && !goalIds.has(g.id) ? g.id : crypto.randomUUID();
+    goalIds.add(id);
+    const out = { id, ...c, createdAt: isoOf(g.createdAt) || new Date().toISOString() };
+    if (isoOf(g.reachedAt)) out.reachedAt = isoOf(g.reachedAt);
+    if (isoOf(g.redeemedAt)) out.redeemedAt = isoOf(g.redeemedAt);
+    return out;
+  }).filter(Boolean);
+  return { habits, good, goals, garden, achievements, stats, settings, exportedAt: isoOf(raw.exportedAt) };
 }
 
 function applyRestore(data) {
@@ -357,7 +404,7 @@ function applyRestore(data) {
   refresh();
   save();
 }
-const state = () => ({ habits: db.habits, good: db.good, garden: db.garden, achievements: db.achievements, stats: db.stats, settings: publicSettings(), now: new Date().toISOString(), today: today(), gardenId: db.id, storage: STORAGE });
+const state = () => ({ habits: db.habits, good: db.good, goals: db.goals, garden: db.garden, achievements: db.achievements, stats: db.stats, settings: publicSettings(), now: new Date().toISOString(), today: today(), gardenId: db.id, storage: STORAGE });
 
 refresh();
 save();
@@ -529,7 +576,7 @@ function careCycle(h) {
 function snapshotNotify() {
   const now = Date.now(), habits = {};
   for (const h of db.habits) habits[h.id] = { stage: stageInfo(now - currentStart(h)).index, careCycle: wildOf(h, now).length >= db.settings.ntfy.careAt ? careCycle(h) : null };
-  db.notify = { habits, good: {}, ach: Object.keys(db.achievements), orderWaiting: ordersOf(db.stats, now).waiting, error: null };
+  db.notify = { habits, good: {}, ach: Object.keys(db.achievements), goals: db.goals.filter((g) => g.reachedAt).map((g) => g.id), orderWaiting: ordersOf(db.stats, now).waiting, error: null };
 }
 
 function rewardName(a, L) {
@@ -620,6 +667,18 @@ async function notifyTick() {
     N.ach.push(a.id);
     if (cfg.achievements) msgs.push({ title: T('Achievement unlocked: {name}', { name: achText(a, T).name }), message: rewardName(a, L), tags: ['trophy'] });
   }
+  // a savings goal the jar now covers
+  N.goals ||= [];
+  for (const g of db.goals) {
+    if (!g.reachedAt || g.redeemedAt || N.goals.includes(g.id)) continue;
+    N.goals.push(g.id);
+    if (cfg.goals === false) continue;
+    const amount = new Intl.NumberFormat(locale(L) || 'en-US', { style: 'currency', currency: process.env.CURRENCY || 'EUR' }).format(g.amount);
+    msgs.push(cfg.discreet
+      ? { title: T('A savings goal is reached'), message: T('Your savings jar holds enough – treat yourself!'), tags: ['tada'] }
+      : { title: T('Savings goal reached: {name}', { name: g.name }), message: T('{money} are together – treat yourself!', { money: amount }), tags: ['tada'] });
+  }
+  N.goals = N.goals.filter((id) => db.goals.some((g) => g.id === id));
   const o = ordersOf(db.stats, now);
   if (o.waiting > (N.orderWaiting || 0) && cfg.orders) {
     const { shape, visitor } = orderAt(o.serial);
@@ -674,7 +733,8 @@ async function notifyTick() {
   if (JSON.stringify(N) !== before) save();
 }
 setTimeout(() => notifyTick().catch((e) => console.error(e)), 15_000);
-setInterval(() => notifyTick().catch((e) => console.error(e)), 60_000);
+// once a minute: time-based achievements and savings goals, then the phone
+setInterval(() => { try { refresh(); } catch (e) { console.error(e); } notifyTick().catch((e) => console.error(e)); }, 60_000);
 
 const localDay = today;
 
@@ -787,6 +847,8 @@ async function api(req, res, parts) {
     const b = await readBody(req), S = db.settings, n = S.ntfy;
     if (b.season !== undefined) S.season = SEASON_OPTS.includes(b.season) ? b.season : 'auto';
     if (b.lang !== undefined) S.lang = LANG_OPTS.includes(b.lang) ? b.lang : 'auto';
+    if (b.contact && typeof b.contact === 'object') S.contact = cleanContact(b.contact, S.contact);
+    if (typeof b.reflect === 'boolean') S.reflect = b.reflect;
     if (b.sky && typeof b.sky === 'object') {
       if (typeof b.sky.light === 'boolean') S.sky.light = b.sky.light;
       if (b.sky.place === null) S.sky.place = null;
@@ -811,7 +873,7 @@ async function api(req, res, parts) {
       if (typeof x.token === 'string' && x.token.trim()) n.token = x.token.trim().slice(0, 200);
       if (x.clearToken) n.token = '';
       if (x.appUrl !== undefined) n.appUrl = url(x.appUrl);
-      for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'risk', 'discreet']) if (x[k] !== undefined) n[k] = !!x[k];
+      for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'risk', 'goals', 'discreet']) if (x[k] !== undefined) n[k] = !!x[k];
       if (x.careAt !== undefined) n.careAt = int(x.careAt, 1, 9, 3);
       if (x.minStage !== undefined) n.minStage = int(x.minStage, 0, MAX_STAGE, 9);
       if (x.quietFrom !== undefined) n.quietFrom = int(x.quietFrom, 0, 23, 22);
@@ -820,6 +882,39 @@ async function api(req, res, parts) {
     }
     save();
     return send(res, 200, state());
+  }
+
+  // savings goals: one jar for all trees, every goal draws from it
+  if (parts[0] === 'goals') {
+    const id = parts[1];
+    if (!id && method === 'POST') {
+      if (db.goals.length >= 30) throw new Error('that is enough goals for now');
+      const g = cleanGoal(await readBody(req));
+      if (!g) throw new Error('please give the goal a name and an amount of at least 1');
+      db.goals.push({ id: crypto.randomUUID(), ...g, createdAt: new Date().toISOString() });
+      save(); refresh();
+      return send(res, 201, state());
+    }
+    const goal = id && db.goals.find((x) => x.id === id);
+    if (!goal) return send(res, 404, { error: 'not found' });
+    if (method === 'PUT') {
+      const b = await readBody(req);
+      if (b.name !== undefined || b.amount !== undefined) {
+        const g = cleanGoal({ name: b.name ?? goal.name, amount: b.amount ?? goal.amount });
+        if (!g) throw new Error('please give the goal a name and an amount of at least 1');
+        if (g.amount !== goal.amount) delete goal.reachedAt;
+        Object.assign(goal, g);
+      }
+      if (b.redeemed === true && !goal.redeemedAt) goal.redeemedAt = new Date().toISOString();
+      if (b.redeemed === false) delete goal.redeemedAt;
+      save(); refresh();
+      return send(res, 200, state());
+    }
+    if (method === 'DELETE') {
+      db.goals = db.goals.filter((x) => x !== goal);
+      save();
+      return send(res, 200, state());
+    }
   }
 
   if (parts[0] === 'weather' && method === 'GET') return send(res, 200, await weatherNow());

@@ -1,8 +1,8 @@
 // The garden: a paper diorama where all trees live and decorations, streams and horizons can be arranged.
 
-import { ITEMS, SCENES, stageInfo, currentStart, unlockedItems, unlockedScenes, achievementFor, wildOf, goodStats, dayKey, eventActive, isEventItem, fireworksNow, EVENTS } from './game.js';
+import { ITEMS, SCENES, stageInfo, currentStart, unlockedItems, unlockedScenes, achievementFor, wildOf, goodStats, dayKey, eventActive, isEventItem, fireworksNow, EVENTS, nextGoal } from './game.js';
 import { renderPlant } from './plants.js';
-import { renderItem } from './items.js';
+import { renderItem, renderWishLantern } from './items.js';
 import { renderBonsai, getSeason } from './bonsai.js';
 import { sceneSVG, sceneThumb } from './scenes.js';
 import { f, smooth } from './paper.js';
@@ -37,7 +37,31 @@ const LIGHTS = {
   lanterns: [[17, 43, 30], [33.5, 48, 30], [50, 50, 30], [66.5, 48, 30], [83, 43, 30]],
   bonbori: [[19, 28, 42], [81, 28, 42]],
   teahouse: [[50, 68.5, 66, 0.36, 'front']], // the paper walls light up from inside
+  wishlantern: [[50, 55, 110]],
 };
+
+// ---------- the wish lantern: fills with the savings for the next goal ----------
+let wish = { fill: 0, title: '', min: -1 };
+function wishNow(now = Date.now()) {
+  const m = Math.floor(now / 60000);
+  if (st && wish.min !== m) {
+    wish.min = m;
+    const n = nextGoal(st, now), fill = n ? Math.floor(n.p.share * 50) / 50 : 0;
+    const title = t('Wish lantern') + ' – ' + (n ? t('{goal}: {pct} %', { goal: n.g.name, pct: Math.floor(n.p.share * 100) }) : t('set yourself a savings goal'));
+    if (fill !== wish.fill || title !== wish.title) {
+      wish = { fill, title, min: m };
+      for (const el of els.values()) if (el._obj && el._obj.type === 'wishlantern') paintWish(el);
+    }
+  }
+  return wish;
+}
+function paintWish(el) {
+  el.classList.add('g-wish');
+  el.querySelector('.g-art').innerHTML = renderWishLantern(wish.fill);
+  el.title = wish.title;
+  el.classList.toggle('g-unlit', wish.fill <= 0);
+}
+const artOf = (type) => (type === 'wishlantern' ? renderWishLantern(wishNow().fill) : renderItem(type));
 function addGlow(el, type) {
   if (!LIGHTS[type]) return;
   if (LIGHTS[type].some((l) => l[4] !== 'front')) el.classList.add('g-light');
@@ -211,7 +235,9 @@ export function initGarden(container, options) {
   layer.addEventListener('click', (e) => {
     if (editing) return;
     const el = e.target.closest('.g-tree');
-    if (el) opts.onTree?.(el._obj.habitId);
+    if (el) { opts.onTree?.(el._obj.habitId); return; }
+    const it = e.target.closest('.g-item');
+    if (it && it._obj && it._obj.type === 'wishlantern') opts.onGoals?.();
   });
   document.addEventListener('keydown', (e) => {
     if (!editing || !root.offsetParent) return;
@@ -298,6 +324,7 @@ function place(el) {
 
 export function updateGarden(state) {
   st = state;
+  wish.min = -1; // goals or trees may have changed
   st.garden.streams ||= [];
   st.garden.scene ||= 'dawn';
   const keep = new Set();
@@ -331,7 +358,13 @@ export function updateGarden(state) {
     const key = 'i:' + it.id;
     keep.add(key);
     let el = els.get(key);
-    if (!el) { el = make('item', key, (ITEMS[it.type]?.w || 6) * ITEM_SCALE); el.querySelector('.g-art').innerHTML = renderItem(it.type); el.title = ITEMS[it.type] ? t(ITEMS[it.type].name) : ''; addGlow(el, it.type); }
+    if (!el) {
+      el = make('item', key, (ITEMS[it.type]?.w || 6) * ITEM_SCALE);
+      el.querySelector('.g-art').innerHTML = artOf(it.type);
+      el.title = it.type === 'wishlantern' ? wishNow().title : ITEMS[it.type] ? t(ITEMS[it.type].name) : '';
+      addGlow(el, it.type);
+      if (it.type === 'wishlantern') { el.classList.add('g-wish'); el.classList.toggle('g-unlit', wish.fill <= 0); }
+    }
     if (!(drag && drag.el === el)) { el._obj = it; place(el); }
   }
   for (const [key, el] of els) if (!keep.has(key)) { el.remove(); el._tag?.remove(); els.delete(key); if (selected === key) select(null); }
@@ -348,6 +381,7 @@ const shortStreak = (ms) => durShort(ms);
 export function tick(now) {
   if (!st) return;
   renderScene(); // fireworks start at 18:00 on New Year's Eve
+  wishNow(now); // the savings grow by the minute
   if (eventActive() !== evShown && !drag) { updateGarden(st); return; } // seasonal decorations come out or are packed away
   const today = dayKey(new Date(now));
   for (const g of st.good || []) {
@@ -498,8 +532,9 @@ function addItem(type) {
   const it = { id: rid(), type, x, y: 0.7 + Math.random() * 0.12, flip: Math.random() < 0.3 };
   st.garden.items.push(it);
   const el = make('item', 'i:' + it.id, ITEMS[type].w * ITEM_SCALE);
-  el.querySelector('.g-art').innerHTML = renderItem(type);
-  el.title = t(ITEMS[type].name);
+  el.querySelector('.g-art').innerHTML = artOf(type);
+  el.title = type === 'wishlantern' ? wishNow().title : t(ITEMS[type].name);
+  if (type === 'wishlantern') { el.classList.add('g-wish'); el.classList.toggle('g-unlit', wish.fill <= 0); }
   addGlow(el, type);
   el._obj = it;
   place(el);

@@ -2,13 +2,14 @@ import {
   STAGES, MAX_STAGE, stageInfo, PALETTES, ITEMS, ACHIEVEMENTS, CATS, context, progress,
   newlyUnlocked, unlockedPalettes, achievementFor, streaksOf, currentStart, DAY, HOUR, MIN, SCENES, wildOf, WILD_MAX,
   seasonOf, ordersOf, orderAt, SHAPES, achText,
-  goodStats, GROW, MAX_GROW, PLANTS, dayKey, addDays, eventActive, riskOf, riskWindow,
+  goodStats, GROW, MAX_GROW, PLANTS, dayKey, addDays, eventActive, riskOf, riskWindow, jarOf, goalProgress, nextGoal,
 } from './game.js';
 import { renderPlant, plantSample } from './plants.js';
 import * as Cal from './calendar.js';
 import { t, tn, lc, has, nf, U, locale, getLang, setLang, pickLang, translateDom, durShort } from './i18n.js';
 import { sceneThumb } from './scenes.js';
 import { weatherLabel } from './sky.js';
+import { renderWishLantern } from './items.js';
 import * as Care from './care.js';
 import * as Orders from './topiary.js';
 import * as Studio from './studio.js';
@@ -141,11 +142,13 @@ function effectiveSeason() {
 
 function setState(s) {
   state = {
-    habits: s.habits || [], good: s.good || [], garden: s.garden || { items: [], trees: {}, streams: [] }, achievements: s.achievements || {},
+    habits: s.habits || [], good: s.good || [], goals: s.goals || [], garden: s.garden || { items: [], trees: {}, streams: [] }, achievements: s.achievements || {},
     stats: s.stats || { trims: 0, careDays: [] }, settings: s.settings || { season: 'auto', ntfy: {} },
     gardenId: s.gardenId || null, storage: s.storage || null,
   };
   setSeason(effectiveSeason());
+  if ($('#goalsDlg').open) renderGoals();
+  celebrateGoals();
   const sk = state.settings.sky || {};
   Garden.setSky({ light: sk.light !== false, place: sk.place || null, ...(sk.place ? {} : { weather: null }) });
   Garden.initSeen(state.achievements);
@@ -464,7 +467,7 @@ function openPlan(id) {
   const top = Object.keys(IF_IDEAS).sort((a, b) => (count[b] || 0) - (count[a] || 0));
   const risk = riskOf(h);
   const ifs = [...(risk ? [t('it gets to {hour}:00', { hour: risk.from })] : []), ...top.map((k) => t(IF_IDEAS[k]))].slice(0, 7);
-  const thens = [...new Set([...top.filter((k) => count[k]).map((k) => THEN_FOR[k]), ...THEN_IDEAS])].map((k) => t(k)).slice(0, 8);
+  const thens = [...new Set([...contactIdea(), ...[...top.filter((k) => count[k]).map((k) => THEN_FOR[k]), ...THEN_IDEAS].map((k) => t(k))])].slice(0, 8);
   $('#ideasIf').innerHTML = ifs.map((x) => `<button type="button" class="chip" data-idea="if">${esc(x)}</button>`).join('');
   $('#ideasThen').innerHTML = thens.map((x) => `<button type="button" class="chip" data-idea="then">${esc(x)}</button>`).join('');
   const plans = (h.plans || []).length ? h.plans : [{ if: '', then: '' }];
@@ -641,7 +644,7 @@ function hideBubble() { const b = $('.bubble'); if (b) b.hidden = true; }
 
 function updateSummary(now = Date.now()) {
   const el = $('#summary');
-  if (!state.habits.length && !state.good.length) { el.textContent = ''; return; }
+  if (!state.habits.length && !state.good.length) { $('#summaryText').textContent = ''; $('#summaryGoals').hidden = true; return; }
   const parts = [];
   if (state.habits.length) {
     const cur = state.habits.map((h) => now - currentStart(h));
@@ -655,7 +658,13 @@ function updateSummary(now = Date.now()) {
     const done = state.good.filter((g) => { const s = gStats(g); return s.doneToday || s.met; }).length;
     parts.push(tn(state.good.length, '{n} plant', '{n} plants'), t('{n} of {m} watered', { n: done, m: state.good.length }));
   }
-  el.textContent = parts.join('  ·  ');
+  $('#summaryText').textContent = parts.join('  ·  ');
+  // the savings goals live one tap away
+  const link = $('#summaryGoals'), hasMoney = state.habits.some((h) => h.costPerDay > 0) || (state.goals || []).length > 0;
+  const n = hasMoney ? nextGoal(state, now) : null;
+  const label = !hasMoney ? '' : n ? `🏮 ${n.g.name} ${Math.floor(n.p.share * 100)} %` : `🏮 ${t('Savings goals')}`;
+  link.hidden = !hasMoney;
+  if (link.textContent !== label) link.textContent = label;
 }
 
 // ---------- visitors ----------
@@ -1059,8 +1068,9 @@ $('#relapseForm').addEventListener('submit', async (e) => {
     const at = new Date(f.at.value || Date.now()).getTime(), hOld = state.habits.find((x) => x.id === relapseId);
     const ended = hOld ? Math.max(0, at - currentStart(hOld)) : 0;
     const s = await api(`habits/${relapseId}/relapses`, { method: 'POST', body: { at: new Date(f.at.value).toISOString(), note: f.note.value, tags: $$('#triggerChips .on').map((b) => b.dataset.trigger) } });
-    const pressedId = relapseId;
-    if (ended >= DAY && hOld) setTimeout(() => toast({
+    const pressedId = relapseId, tags = $$('#triggerChips .on').map((b) => b.dataset.trigger);
+    const reflect = state.settings.reflect !== false;
+    if (ended >= DAY && hOld && !reflect) setTimeout(() => toast({
       art: `<div class="toast-pressed">${renderBonsai(hOld.id, stageInfo(ended).index, hOld.palette, { backdrop: false })}</div>`,
       title: t('Pressed and kept'), text: t('{time} of “{name}” now rest in your herbarium. Your new seed is already in the pot.', { time: human(ended), name: hOld.name }),
       action: [t('Open herbarium'), () => openHerbarium(pressedId)],
@@ -1082,8 +1092,67 @@ $('#relapseForm').addEventListener('submit', async (e) => {
       Garden.setBusy(relapseId, false);
     }
     setState(s);
+    if (reflect) setTimeout(() => openReflect(pressedId, { tags, at, ended }), 250);
   } catch (err) { alertSoft(err.message); }
 });
+
+// ---------- a short look back after a slip: what was going on, what would have helped? ----------
+let reflectId = null;
+function openReflect(id, { tags = [], at = Date.now(), ended = 0 } = {}) {
+  const h = state.habits.find((x) => x.id === id);
+  if (!h) return;
+  reflectId = id;
+  $('#reflectFor').textContent = h.name;
+  const pr = $('#reflectPressed');
+  pr.hidden = ended < DAY;
+  if (ended >= DAY) {
+    pr.innerHTML = `❧ ${esc(t('{time} of “{name}” now rest in your herbarium.', { time: human(ended), name: h.name }))} <button type="button" class="link" id="reflectHerb">${t('Open herbarium')}</button>`;
+    $('#reflectHerb').onclick = () => { $('#reflectDlg').close(); openHerbarium(id); };
+  }
+  const f = $('#reflectForm');
+  const known = tags.filter((k) => IF_IDEAS[k]);
+  f.if.value = known.length ? t(IF_IDEAS[known[0]]) : '';
+  f.then.value = '';
+  const ifs = [...new Set([...known.map((k) => t(IF_IDEAS[k])), t('it gets to {hour}:00', { hour: new Date(at).getHours() }), ...Object.values(IF_IDEAS).map((x) => t(x))])].slice(0, 7);
+  const thens = [...new Set([...contactIdea(), ...[...known.map((k) => THEN_FOR[k]), ...THEN_IDEAS].map((x) => t(x))])].slice(0, 8);
+  $('#reflectIfs').innerHTML = ifs.map((x) => `<button type="button" class="chip" data-fill="if">${esc(x)}</button>`).join('');
+  $('#reflectThens').innerHTML = thens.map((x) => `<button type="button" class="chip" data-fill="then">${esc(x)}</button>`).join('');
+  $('#reflectRoom').hidden = (h.plans || []).length < 3;
+  reflectPreview();
+  $('#reflectDlg').showModal();
+}
+function reflectPreview() {
+  const f = $('#reflectForm');
+  const p = { if: f.if.value.trim(), then: f.then.value.trim() || '…' };
+  $('#reflectPreview').innerHTML = `<span>${t('Your plan')}</span>${planHTML(p)}`;
+}
+$('#reflectForm').addEventListener('input', reflectPreview);
+$('#reflectDlg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fill]');
+  if (!b) return;
+  const f = $('#reflectForm'), input = f[b.dataset.fill];
+  input.value = b.textContent;
+  reflectPreview();
+  if (b.dataset.fill === 'if' && !f.then.value.trim()) f.then.focus();
+});
+$('#reflectForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target, h = state.habits.find((x) => x.id === reflectId);
+  if (!h) return;
+  if (!f.then.value.trim()) { toast({ title: t('Almost there'), text: t('Each plan needs a “then” – what will you do?') }); f.then.focus(); return; }
+  try {
+    setState(await api(`habits/${h.id}/plans`, { method: 'PUT', body: { plans: [{ if: f.if.value, then: f.then.value }, ...(h.plans || [])].slice(0, 3) } }));
+    $('#reflectDlg').close();
+    toast({ title: t('Your plan is ready'), text: t('Next time it shows up in the SOS screen – and before times that are often hard.') });
+  } catch (err) { toast({ title: t('Could not save'), text: err.message }); }
+};
+$('#reflectOff').onclick = async () => {
+  try {
+    setState(await api('settings', { method: 'PUT', body: { reflect: false } }));
+    $('#reflectDlg').close();
+    toast({ title: t('All right'), text: t('No more questions after slips. You can switch the look back on again in the settings.') });
+  } catch (err) { toast({ title: t('Could not save'), text: err.message }); }
+};
 
 // ---------- SOS: ride out a craving ----------
 // Cravings rise and fall like a wave, usually within minutes. Breathe with the tree: 4 in, 4 hold, 6 out.
@@ -1100,6 +1169,7 @@ function openSOS(id) {
   const why = [];
   if (h.reason) why.push(`<p class="sos-reason">${esc(quote(h.reason))}</p>`);
   if ((h.plans || []).length) why.push(`<div class="sos-plan"><span>${t('Your plan')}</span>${h.plans.map((p) => `<p>${planHTML(p)}</p>`).join('')}</div>`);
+  contactButtons($('#sosContact'));
   why.push(`<p>${esc(t('Your streak: {time} · stage {n}', { time: human(ms), n: info.index }))}${info.next ? '<br>' + esc(t('“{stage}” in {time}', { stage: t(info.next.name), time: human(info.remaining) })) : ''}</p>`);
   if (h.costPerDay) why.push(`<p>${esc(t('Kept so far: {money}', { money: money((h.costPerDay * ms) / DAY) }))}</p>`);
   $('#sosWhy').innerHTML = why.join('');
@@ -1431,6 +1501,13 @@ function openSettings() {
   f.lang.value = st.lang || 'auto';
   f.season.value = st.season || 'auto';
   f.skyLight.checked = (st.sky || {}).light !== false;
+  const c = st.contact || {};
+  f.cName.value = c.name || '';
+  f.cPhone.value = c.phone || '';
+  f.cVia.value = c.via === 'whatsapp' ? 'whatsapp' : 'sms';
+  f.cText.value = c.text || '';
+  f.cText.placeholder = t('Hey, this is a hard moment for me. Do you have a minute?');
+  f.reflect.checked = st.reflect !== false;
   f.skyQ.value = '';
   $('#skyResults').innerHTML = '';
   skyCurrent();
@@ -1447,7 +1524,7 @@ function openSettings() {
   if ($('#clearToken')) $('#clearToken').onclick = () => { f.dataset.clearToken = '1'; $('#tokenState').textContent = t('The token will be removed when you save.'); };
   delete f.dataset.clearToken;
   f.appUrl.value = n.appUrl || location.origin;
-  for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'risk', 'discreet']) f[k].checked = n[k] !== false;
+  for (const k of ['care', 'stages', 'achievements', 'orders', 'weekly', 'risk', 'goals', 'discreet']) f[k].checked = n[k] !== false;
   f.quietFrom.value = n.quietFrom ?? 22;
   f.quietTo.value = n.quietTo ?? 8;
   $('#ntfyError').textContent = state.settings.notifyError ? t('Last problem: {msg}', { msg: state.settings.notifyError }) : '';
@@ -1463,15 +1540,131 @@ function settingsBody() {
     lang: f.lang.value,
     season: f.season.value,
     sky: { light: f.skyLight.checked },
+    contact: { name: f.cName.value, phone: f.cPhone.value, via: f.cVia.value, text: f.cText.value },
+    reflect: f.reflect.checked,
     ntfy: {
       enabled: f.enabled.checked, url: f.url.value, topic: f.topic.value, appUrl: f.appUrl.value,
       ...(f.token.value ? { token: f.token.value } : {}), ...(f.dataset.clearToken ? { clearToken: true } : {}),
-      care: f.care.checked, stages: f.stages.checked, achievements: f.achievements.checked, orders: f.orders.checked, weekly: f.weekly.checked, risk: f.risk.checked, discreet: f.discreet.checked,
+      care: f.care.checked, stages: f.stages.checked, achievements: f.achievements.checked, orders: f.orders.checked, weekly: f.weekly.checked, risk: f.risk.checked, goals: f.goals.checked, discreet: f.discreet.checked,
       quietFrom: +f.quietFrom.value, quietTo: +f.quietTo.value,
     },
   };
 }
 $('#settingsBtn').onclick = openSettings;
+
+// ---------- the trusted person: one tap to call or write ----------
+function contactLinks() {
+  const c = (state.settings && state.settings.contact) || {};
+  const tel = String(c.phone || '').replace(/[^\d+]/g, '');
+  if (tel.replace(/\D/g, '').length < 3) return null;
+  const msg = c.text || t('Hey, this is a hard moment for me. Do you have a minute?');
+  const wa = tel.replace(/^\+/, '').replace(/^00/, '');
+  return {
+    name: c.name || '',
+    call: `tel:${tel}`,
+    write: c.via === 'whatsapp' ? `https://wa.me/${wa}?text=${encodeURIComponent(msg)}` : `sms:${tel}?&body=${encodeURIComponent(msg)}`,
+    whatsapp: c.via === 'whatsapp',
+  };
+}
+function contactButtons(el) {
+  const c = contactLinks();
+  el.hidden = !c;
+  if (!c) { el.innerHTML = ''; return; }
+  el.innerHTML = `<a class="sos-call" href="${esc(c.call)}">📞 ${esc(c.name ? t('Call {name}', { name: c.name }) : t('Call someone'))}</a>`
+    + `<a class="sos-write" href="${esc(c.write)}"${c.whatsapp ? ' target="_blank" rel="noopener"' : ''}>💬 ${esc(c.name ? t('Write to {name}', { name: c.name }) : t('Send a message'))}</a>`;
+}
+// with a trusted person, "call them" becomes the first idea for a plan
+const contactIdea = () => { const c = contactLinks(); return c && c.name ? [t('I call {name}', { name: c.name })] : []; };
+
+// ---------- savings goals ----------
+let goalEdit = null;
+const day0 = (ts) => new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+function openGoals() {
+  goalEdit = null;
+  resetGoalForm();
+  renderGoals();
+  $('#goalsDlg').showModal();
+}
+$('#summaryGoals').onclick = openGoals;
+function renderGoals(now = Date.now()) {
+  const jar = jarOf(state, now), n = nextGoal(state, now);
+  $('#jarArt').innerHTML = renderWishLantern(n ? n.p.share : 0);
+  $('#jarBalance').textContent = money(jar.balance);
+  $('#jarRate').textContent = jar.perDay > 0 ? t('+ {money} every day', { money: money(jar.perDay) })
+    : t('Give a tree its “cost per day” and the jar starts to fill.');
+  $('#goalCur').textContent = t('Amount ({cur})', { cur: currency });
+  const open = (state.goals || []).filter((g) => !g.redeemedAt);
+  $('#goalList').innerHTML = open.length ? open.map((g) => {
+    const p = goalProgress(g, jar, now), pct = Math.floor(p.share * 100);
+    const sub = p.reached ? `<b class="goal-ready">${t('Reached – treat yourself!')}</b>`
+      : esc(t('{pct} % · {money} to go', { pct, money: money(p.left) })) + (p.eta ? ` · ${esc(t('around {date}', { date: day0(p.eta) }))}` : '');
+    return `<li class="goal${p.reached ? ' reached' : ''}" data-id="${g.id}">
+      <div class="goal-top"><b>${esc(g.name)}</b><span>${money(g.amount)}</span></div>
+      <div class="goal-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${(p.share * 100).toFixed(1)}%"></i></div>
+      <div class="goal-sub"><span>${sub}</span>
+        <span class="goal-acts">${p.reached ? `<button type="button" class="primary small" data-act="redeem">✓ ${t('Treated myself')}</button>` : ''}
+          <button type="button" class="link" data-act="edit">${t('Edit')}</button><button type="button" class="link" data-act="del">${t('Delete')}</button></span></div>
+    </li>`;
+  }).join('') : `<li class="goal-empty muted">${t('No goal yet. What would you like to treat yourself to with the money you keep?')}</li>`;
+  const done = (state.goals || []).filter((g) => g.redeemedAt).sort((a, b) => new Date(b.redeemedAt) - new Date(a.redeemedAt));
+  $('#goalDone').hidden = !done.length;
+  $('#goalDoneTitle').textContent = tn(done.length, 'Treated yourself once', 'Treated yourself {n} times');
+  $('#goalDoneList').innerHTML = done.map((g) => `<li data-id="${g.id}"><span>✓ <b>${esc(g.name)}</b> · ${money(g.amount)}</span><span class="muted small">${day0(g.redeemedAt)} · <button type="button" class="link" data-act="undo">${t('undo')}</button></span></li>`).join('');
+}
+function resetGoalForm() {
+  const f = $('#goalForm');
+  f.reset();
+  goalEdit = null;
+  $('#goalSave').textContent = t('+ Add goal');
+  $('#goalCancel').hidden = true;
+}
+$('#goalCancel').onclick = resetGoalForm;
+$('#goalForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target, body = { name: f.name.value, amount: Number(String(f.amount.value).replace(',', '.')) };
+  try {
+    setState(await api(goalEdit ? `goals/${goalEdit}` : 'goals', { method: goalEdit ? 'PUT' : 'POST', body }));
+    resetGoalForm();
+    renderGoals();
+  } catch (err) { toast({ title: t('Could not save'), text: err.message }); }
+};
+$('#goalsDlg').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const id = b.closest('[data-id]').dataset.id, g = (state.goals || []).find((x) => x.id === id);
+  if (!g) return;
+  const act = b.dataset.act;
+  if (act === 'edit') {
+    const f = $('#goalForm');
+    goalEdit = id;
+    f.name.value = g.name;
+    f.amount.value = g.amount;
+    $('#goalSave').textContent = t('Save goal');
+    $('#goalCancel').hidden = false;
+    f.name.focus();
+    return;
+  }
+  if (act === 'del' && !b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = t('Really delete?'); return; }
+  try {
+    if (act === 'del') setState(await api(`goals/${id}`, { method: 'DELETE' }));
+    if (act === 'redeem' || act === 'undo') setState(await api(`goals/${id}`, { method: 'PUT', body: { redeemed: act === 'redeem' } }));
+    if (act === 'redeem') toast({ art: `<div class="toast-wish">${renderWishLantern(1)}</div>`, title: t('Enjoy it!'), text: t('{money} for “{name}” come out of your jar. You earned it.', { money: money(g.amount), name: g.name }) });
+    if (goalEdit === id) resetGoalForm();
+    renderGoals();
+  } catch (err) { toast({ title: t('Could not save'), text: err.message }); }
+});
+// a goal the jar covers now: celebrate once on this device
+function celebrateGoals() {
+  const seen = LS.get('goalsSeen');
+  const reached = (state.goals || []).filter((g) => g.reachedAt && !g.redeemedAt).map((g) => g.id);
+  if (!Array.isArray(seen)) { LS.set('goalsSeen', reached); return; } // a new device does not celebrate old news
+  const fresh = reached.filter((id) => !seen.includes(id));
+  if (!fresh.length) return;
+  LS.set('goalsSeen', [...new Set([...seen, ...fresh])].slice(-200));
+  const g = state.goals.find((x) => x.id === fresh[0]);
+  toast({ art: `<div class="toast-wish">${renderWishLantern(1)}</div>`, title: t('Savings goal reached'),
+    text: t('Your jar holds enough for “{name}”. Treat yourself!', { name: g.name }), action: [t('Savings goals'), openGoals] });
+}
 
 // ---------- sky and weather ----------
 let wxAt = 0, wxBusy = false;
@@ -1689,6 +1882,7 @@ Garden.initGarden($('#view-garden'), {
   onPlant: () => openHabitForm(),
   onSeen: () => updateBadges(),
   onSky: () => soundScene(),
+  onGoals: () => openGoals(),
   save: async (garden) => {
     try { setState(await api('garden', { method: 'PUT', body: garden })); } catch (err) { alertSoft(err.message); }
   },

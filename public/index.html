@@ -53,7 +53,7 @@
     </div>
   </header>
 
-  <p class="summary" id="summary"></p>
+  <p class="summary" id="summary"><span id="summaryText"></span><button type="button" class="link sum-goals" id="summaryGoals" hidden></button></p>
   <div class="storage-warn" id="storageWarn" role="alert" hidden>
     <p><b>Your garden is not stored for good.</b> Habitree has no folder of its own on your NAS, so the next update starts with an empty garden.</p>
     <div class="sw-actions"><button type="button" class="primary" id="storageHow">How to fix it</button><button type="button" id="storageBackup">⤓ Download backup</button></div>
@@ -275,11 +275,57 @@
     <p class="sos-breath" id="sosBreath" aria-live="polite"><b></b> <span></span></p>
     <div class="sos-timer"><div class="sos-track"><i id="sosBar"></i></div><p id="sosLeft"></p></div>
     <div class="sos-why" id="sosWhy"></div>
+    <div class="sos-contact" id="sosContact" hidden></div>
     <div class="sos-actions">
       <button type="button" class="primary" id="sosDone">✓ The craving has passed</button>
       <button type="button" class="link" id="sosSlip">I gave in</button>
     </div>
   </div>
+</dialog>
+
+<dialog id="goalsDlg" class="goals">
+  <div class="goals-wrap">
+    <div class="detail-head">
+      <div><h2>Savings goals</h2><p class="muted">What your trees keep, turned into something you look forward to.</p></div>
+      <button class="close" data-close aria-label="Close">×</button>
+    </div>
+    <div class="jar">
+      <div class="jar-art" id="jarArt"></div>
+      <div class="jar-text">
+        <span class="jar-kicker">In your savings jar</span>
+        <b id="jarBalance"></b>
+        <small id="jarRate"></small>
+      </div>
+    </div>
+    <ul class="goal-list" id="goalList"></ul>
+    <form id="goalForm" class="goal-form">
+      <label class="goal-name"><span>What are you saving for?</span><input name="name" maxlength="60" autocomplete="off" placeholder="New headphones" required></label>
+      <label class="goal-amount"><span id="goalCur">Amount</span><input name="amount" type="number" min="1" step="0.01" inputmode="decimal" placeholder="250" required></label>
+      <div class="goal-buttons"><button type="button" class="link" id="goalCancel" hidden>Cancel</button><button type="submit" class="primary" id="goalSave">+ Add goal</button></div>
+    </form>
+    <details class="goal-done" id="goalDone" hidden><summary id="goalDoneTitle"></summary><ul id="goalDoneList"></ul></details>
+    <p class="muted small goal-note">All goals draw from the same jar: everything your trees have kept since you planted them. When you treat yourself, the amount comes out of the jar – a slip never does.</p>
+  </div>
+</dialog>
+
+<dialog id="reflectDlg">
+  <form method="dialog" id="reflectForm" class="sheet">
+    <h2>A short look back</h2>
+    <p class="plan-for" id="reflectFor"></p>
+    <p class="reflect-pressed" id="reflectPressed" hidden></p>
+    <p class="muted">Slips are part of the way. Two small questions, so that next time gets a little easier.</p>
+    <label><span>What was going on? – If …</span><input name="if" maxlength="120" autocomplete="off" placeholder="I get stressed in the evening"></label>
+    <div class="chips" id="reflectIfs"></div>
+    <label><span>What would have helped? – … then</span><input name="then" maxlength="160" autocomplete="off" placeholder="I go outside for ten minutes"></label>
+    <div class="chips" id="reflectThens"></div>
+    <p class="reflect-preview" id="reflectPreview"></p>
+    <p class="muted small" id="reflectRoom" hidden>You already have three plans – the oldest one makes room for this one.</p>
+    <div class="buttons">
+      <button type="button" class="ghost" data-close>Not now</button>
+      <button type="submit" class="primary">Keep as if-then plan</button>
+    </div>
+    <button type="button" class="link reflect-off" id="reflectOff">Don’t ask after slips</button>
+  </form>
 </dialog>
 
 <dialog id="planDlg">
@@ -364,6 +410,19 @@
         </div>
         <small>The weather comes from Open-Meteo – free and without an account. Habitree only sends the rough position of your town, at most every 20 minutes. Without a town, sunrise and sunset are estimated from your time zone.</small>
       </fieldset>
+      <fieldset class="set-group" id="helpGroup">
+        <legend>When it gets hard</legend>
+        <div class="contact-row">
+          <label><span>Trusted person</span><input name="cName" maxlength="40" autocomplete="off" placeholder="e.g. Sam"></label>
+          <label><span>Phone number</span><input name="cPhone" type="tel" maxlength="32" autocomplete="off" placeholder="+49 170 1234567"></label>
+        </div>
+        <div class="contact-row">
+          <label><span>Write via</span><select name="cVia"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></label>
+          <label><span>Prepared message</span><input name="cText" maxlength="200" autocomplete="off" placeholder="Hey, this is a hard moment for me. Do you have a minute?"></label>
+        </div>
+        <small>Shows up in the SOS screen: one tap to call or write. It stays on your server. For WhatsApp, enter the number with the country code.</small>
+        <label class="check"><input type="checkbox" name="reflect"> <span>After a slip, a short look back: what was going on, and what would have helped?</span></label>
+      </fieldset>
       <fieldset class="set-group" id="soundGroup">
         <legend>Garden sounds</legend>
         <label class="check"><input type="checkbox" name="soundOn"> <span>Wind, water and wind chimes – quietly in the background</span></label>
@@ -387,6 +446,7 @@
             <label class="check"><input type="checkbox" name="orders"> <span>A visitor is waiting</span></label>
             <label class="check"><input type="checkbox" name="weekly"> <span>Sunday evening: your week in numbers</span></label>
             <label class="check"><input type="checkbox" name="risk"> <span>A heads-up before times that are often hard</span></label>
+            <label class="check"><input type="checkbox" name="goals"> <span>A savings goal is reached</span></label>
             <label class="check"><input type="checkbox" name="discreet"> <span>Discreet: never show habit names</span></label>
           </div>
           <div class="row">

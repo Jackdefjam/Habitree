@@ -76,6 +76,25 @@ message carries neither the tree's name nor your plan.
 
 ![An if-then plan and the heads-up on the workbench](docs/plan.jpg)
 
+**Trusted person** – add someone you can reach under ⚙ Settings → *When it gets hard*. The SOS
+screen then has *Call* and *Write* buttons (SMS or WhatsApp, with a message you prepared), and
+"I call …" becomes an idea for your plans. The number stays on your server.
+
+**A short look back after a slip** – right after you log a slip, Habitree asks two gentle
+questions: what was going on, and what would have helped? Your answers turn into a new if-then
+plan with one tap. You can skip it, or switch it off for good.
+
+![The SOS screen with the trusted person, and the look back after a slip](docs/lookback.jpg)
+
+**Savings goals** – turn the money you keep into something to look forward to: *New
+headphones, €250*. All goals draw from one savings jar – everything your trees have kept since
+you planted them, minus what you have treated yourself to (a slip never takes money out). Each
+goal shows how much is left and roughly when you will get there; your phone hears when one is
+reached. Put the *wish lantern* in your garden: its paper fills with golden light as the next
+goal comes closer, and a tap opens your goals.
+
+![Savings goals and the savings jar](docs/goals.jpg)
+
 **Weekly look back** – on Sunday evening your phone gets the week in numbers: days without a
 slip, checks, new stages, achievements, cravings ridden out and money kept – never a habit
 name. Switch it off or send it right away under ⚙ Settings.
@@ -149,8 +168,8 @@ your streaks are getting longer, and a tip for your biggest trigger.
 
 **Phone reminders** – via [ntfy](https://ntfy.sh): when a tree needs care, reaches a new
 stage, an achievement unlocks, a visitor arrives or a good habit is still open at its reminder
-hour, a heads-up before a time that is often hard – and on Sunday evening a look back at your
-week. Quiet hours, and a discreet mode that never shows habit names (on by default).
+hour, a heads-up before a time that is often hard, a savings goal is reached – and on Sunday
+evening a look back at your week. Quiet hours, and a discreet mode that never shows habit names (on by default).
 
 **English and German** – the whole app, including achievements, the tree's little chats,
 insights and phone reminders, in English or German. It follows the browser by default; pick a

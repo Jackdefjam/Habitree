@@ -174,6 +174,7 @@ export function wildOf(h, now) {
 export const ITEMS = {
   rock:      { name: 'Rock', w: 6.5, starter: true },
   grass:     { name: 'Grass tuft', w: 4.2, starter: true },
+  wishlantern: { name: 'Wish lantern', w: 4.4, starter: true }, // fills with the savings for your goal
   moss:      { name: 'Moss mound', w: 6.5 },
   pebbles:   { name: 'Pebbles', w: 5 },
   stepping:  { name: 'Stepping stones', w: 10 },
@@ -374,6 +375,27 @@ export function riskWindow(r, now = Date.now()) {
     if (end > now) return { start, end };
   }
   return null;
+}
+
+// ---------- savings goals ----------
+// One savings jar for all trees: everything they have kept since they were planted, minus what you have
+// already treated yourself to. Every goal draws from the same jar; a slip never takes money out of it.
+export function jarOf(state, now = Date.now()) {
+  const habits = state.habits || [];
+  const kept = habits.reduce((a, h) => a + ((h.costPerDay || 0) * Math.max(0, now - ts(h.startedAt))) / DAY, 0);
+  const spent = (state.goals || []).filter((g) => g.redeemedAt).reduce((a, g) => a + (g.amount || 0), 0);
+  return { kept, spent, balance: Math.max(0, kept - spent), perDay: habits.reduce((a, h) => a + (h.costPerDay || 0), 0) };
+}
+export function goalProgress(g, jar, now = Date.now()) {
+  const left = Math.max(0, g.amount - jar.balance);
+  return { share: g.amount > 0 ? Math.min(1, jar.balance / g.amount) : 1, left, reached: left <= 0, eta: left > 0 && jar.perDay > 0 ? now + (left / jar.perDay) * DAY : null };
+}
+// the open goal closest to being reached – the one the wish lantern shows
+export function nextGoal(state, now = Date.now()) {
+  const jar = jarOf(state, now);
+  const open = (state.goals || []).filter((g) => !g.redeemedAt).map((g) => ({ g, p: goalProgress(g, jar, now) }));
+  open.sort((a, b) => b.p.share - a.p.share || a.g.amount - b.g.amount);
+  return open[0] || null;
 }
 
 // if-then plans for a tree: what to do when it gets hard
