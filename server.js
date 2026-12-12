@@ -143,6 +143,64 @@ function publicSettings() {
     ntfy: { ...ntfy, tokenSet: !!token }, notifyError: (db.notify && db.notify.error) || null };
 }
 
+// ---------- quick links: check a good habit off without opening the app ----------
+// /q/<secret> works without the password – the secret is the key. Opening it in a browser (an NFC
+// sticker on Android, a bookmark) shows a small page that checks the habit off; a POST (iPhone
+// shortcuts and Siri, Home Assistant, curl) checks it off directly and answers in one line.
+const QUICK_RE = /^[A-Za-z0-9_-]{20,64}$/;
+// the language of the phone that opens the link – or the garden's language for shortcuts that don't say
+const quickLang = (req) => (req.headers['accept-language'] ? pickLang('auto', acceptLang(req.headers['accept-language'])) : serverLang());
+function quickDone(g, L) {
+  const T = (k, v) => tl(L, k, v);
+  const day = today(), before = goodStats(g, day);
+  const already = g.checks.includes(day);
+  if (!already) { g.checks = [...new Set([...g.checks, day])].sort().slice(-5000); save(); refresh(); }
+  const s = goodStats(g, day);
+  const week = g.per === 'week' ? T('{n} of {m} this week', { n: s.periodDone, m: s.target }) : '';
+  let text = already
+    ? T('“{name}” was already checked off today.', { name: g.name }) + (week ? ` (${week})` : '')
+    : T('✓ “{name}” – done for today.', { name: g.name }) + (week ? ` ${week}.` : '');
+  if (!already && s.grow.index > before.grow.index) text += ' ' + T('New stage: {stage}!', { stage: T(s.grow.name) });
+  return { ok: true, already, name: g.name, text };
+}
+const QUICK_PAGE = (L, title, body, auto) => `<!doctype html><html lang="${L}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Habitree</title>
+<link rel="icon" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#efe6d6;font:17px/1.45 system-ui,-apple-system,sans-serif;color:#3b352d}
+main{background:#fbf7ef;border-radius:20px;padding:30px 26px 26px;width:min(340px,86vw);text-align:center;box-shadow:0 10px 34px rgba(70,52,24,.16)}
+img{width:76px;height:76px}h1{font:400 25px/1.25 Georgia,'Times New Roman',serif;margin:12px 0 8px}p{margin:0;color:#7a7163}
+button{margin-top:16px;font:inherit;border:0;border-radius:999px;padding:10px 22px;background:#3b352d;color:#fbf7ef}a{color:#55794f}</style></head>
+<body><main><img src="/icon.svg" alt=""><h1 id="t">${escHtml(title)}</h1><p id="b">${escHtml(body)}</p>
+${auto ? `<noscript><form method="post"><button>${escHtml(tl(L, 'Check off now'))}</button></form></noscript>
+<script>fetch(location.pathname,{method:'POST',headers:{Accept:'application/json'}}).then(function(r){return r.json()}).then(function(j){
+document.getElementById('t').textContent=j.ok?(j.already?${JSON.stringify(tl(L, 'Already done'))}:${JSON.stringify(tl(L, 'Done!'))}):${JSON.stringify(tl(L, 'That did not work'))};
+document.getElementById('b').textContent=j.text||j.error||''}).catch(function(){document.getElementById('t').textContent=${JSON.stringify(tl(L, 'That did not work'))};
+document.getElementById('b').textContent=${JSON.stringify(tl(L, 'Habitree cannot be reached right now.'))}})</script>` : ''}
+<p style="margin-top:14px;font-size:13px"><a href="/">${escHtml(tl(L, 'Open Habitree'))}</a></p></main></body></html>`;
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+async function quickLink(req, res, token) {
+  const L = quickLang(req), g = QUICK_RE.test(token) ? db.good.find((x) => x.quick === token) : null;
+  const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' };
+  const wants = String(req.headers.accept || '');
+  if (req.method === 'POST') {
+    if (!g) {
+      const error = tl(L, 'This link does not work (anymore).');
+      if (wants.includes('application/json')) { res.writeHead(404, { ...headers, 'Content-Type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify({ ok: false, error })); }
+      res.writeHead(404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(error);
+    }
+    const out = quickDone(g, L);
+    if (wants.includes('application/json')) { res.writeHead(200, { ...headers, 'Content-Type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify(out)); }
+    if (wants.includes('text/html')) { res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' }); return res.end(QUICK_PAGE(L, tl(L, out.already ? 'Already done' : 'Done!'), out.text, false)); }
+    res.writeHead(200, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end(out.text);
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, headers); return res.end(); }
+  // opening the link: a page that checks off by itself – link previews in chats don't run it
+  res.writeHead(g ? 200 : 404, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
+  if (req.method === 'HEAD') return res.end();
+  return res.end(g ? QUICK_PAGE(L, tl(L, 'Checking off …'), g.name, true) : QUICK_PAGE(L, tl(L, 'This link does not work (anymore).'), tl(L, 'Create a new one in the plant’s story in Habitree.'), false));
+}
+
 // ---------- savings goals and the trusted person ----------
 function cleanGoal(g) {
   const name = String((g && g.name) ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -332,6 +390,7 @@ function importOf(raw) {
     if (hist.length) out.styleHistory = hist;
     return out;
   });
+  const quicks = new Set();
   const good = (Array.isArray(raw.good) ? raw.good : []).slice(0, 300).map((g) => {
     if (!g || typeof g !== 'object') return null;
     let clean;
@@ -339,7 +398,10 @@ function importOf(raw) {
     const id = typeof g.id === 'string' && ID_RE.test(g.id) && !ids.has(g.id) ? g.id : crypto.randomUUID();
     ids.add(id);
     const checks = [...new Set((Array.isArray(g.checks) ? g.checks : []).filter((k) => typeof k === 'string' && DAY_RE.test(k)))].sort().slice(-5000);
-    return { id, createdAt: isoOf(g.createdAt) || new Date().toISOString(), checks, ...clean };
+    // a shortcut or NFC link keeps working after a restore
+    const quick = typeof g.quick === 'string' && QUICK_RE.test(g.quick) && !quicks.has(g.quick) ? g.quick : null;
+    if (quick) quicks.add(quick);
+    return { id, createdAt: isoOf(g.createdAt) || new Date().toISOString(), checks, ...clean, ...(quick ? { quick } : {}) };
   }).filter(Boolean);
   const achievements = {};
   for (const a of ACHIEVEMENTS) { const at = raw.achievements && isoOf(raw.achievements[a.id]); if (at) achievements[a.id] = at; }
@@ -972,6 +1034,9 @@ async function api(req, res, parts) {
     const g = db.good.find((x) => x.id === gid);
     if (!g) return send(res, 404, { error: 'habit not found' });
     if (!gsub && method === 'PUT') { Object.assign(g, cleanGood(await readBody(req), g)); save(); refresh(); return send(res, 200, state()); }
+    // a secret link that checks the habit off without opening the app (shortcuts, Siri, NFC stickers)
+    if (gsub === 'quick' && method === 'POST') { g.quick = crypto.randomBytes(18).toString('base64url'); save(); return send(res, 200, state()); }
+    if (gsub === 'quick' && method === 'DELETE') { delete g.quick; save(); return send(res, 200, state()); }
     if (!gsub && method === 'DELETE') {
       db.good = db.good.filter((x) => x.id !== gid);
       delete db.garden.trees[gid];
@@ -1116,6 +1181,7 @@ http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) {
       return await api(req, res, url.pathname.slice(5).split('/').filter(Boolean));
     }
+    if (url.pathname.startsWith('/q/')) return await quickLink(req, res, url.pathname.slice(3));
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
     serveStatic(req, res, url.pathname);
   } catch (e) {

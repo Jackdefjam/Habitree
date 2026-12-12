@@ -1361,6 +1361,7 @@ function openGoodDetail(g) {
     <div class="path" id="dPath">${GROW.map((st, i) => `<div class="st ${i < s.grow.index ? 'past' : i === s.grow.index ? 'cur' : 'future'}" title="${esc(t(st.name))}">
       ${renderPlant(g.id, g.plant, i, { backdrop: false, zoom: true })}
       <span class="st-n">${i}</span><span class="st-name">${esc(t(st.name))}</span><span class="st-at">${i ? tn(st.at, '{n} check', '{n} checks') : t('start|path')}</span></div>`).join('')}</div>
+    ${quickHTML(g)}
     <div class="buttons" style="justify-content:space-between">
       <div><button class="link" id="dDelete">${t('Remove plant')}</button></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="dEdit">${t('Edit')}</button>
@@ -1373,6 +1374,7 @@ function openGoodDetail(g) {
   drawCal();
   $('#dEdit').onclick = () => openHabitForm(g.id);
   $('#dCheck').onclick = () => checkGood(g, dayKey(), !s.doneToday);
+  quickWire(g);
   $('#dDelete').onclick = async () => {
     if (!confirm(t('Remove “{name}” and its whole history? Achievements you earned stay.', { name: g.name }))) return;
     const st = await api('good/' + g.id, { method: 'DELETE' });
@@ -1382,6 +1384,47 @@ function openGoodDetail(g) {
   if (!wasOpen) $('#detailDlg').showModal();
   const p = $('#dPath'), cur = p.querySelector('.cur');
   if (cur) p.scrollLeft = cur.offsetLeft - p.clientWidth / 2 + cur.offsetWidth / 2;
+}
+
+// ---------- shortcuts and NFC stickers: a secret link that checks a plant off ----------
+function quickUrl(token) {
+  const base = String((state.settings.ntfy && state.settings.ntfy.appUrl) || location.origin).replace(/#.*$/, '').replace(/\/+$/, '');
+  return `${base}/q/${token}`;
+}
+function quickHTML(g) {
+  const head = `<div class="section-title section-row">${t('Shortcut and NFC sticker')}${g.quick
+    ? `<span class="q-acts"><button class="link" id="qNew">${t('New link')}</button><button class="link" id="qDel">${t('Remove link')}</button></span>` : ''}</div>`;
+  if (!g.quick) {
+    return head + `<p class="muted small quick-intro">${esc(t('Check “{name}” off without opening the app – with Siri, a shortcut on your home screen or an NFC sticker right where it happens.', { name: g.name }))}
+      <button class="link" id="qMake">${t('Create a link')}</button></p>`;
+  }
+  return head + `<div class="quick-row"><input id="qUrl" readonly value="${esc(quickUrl(g.quick))}" aria-label="${t('Link')}"><button id="qCopy">${t('Copy')}</button></div>
+    <details class="quick-how"><summary>${t('How to set it up')}</summary>
+      <p><b>${t('iPhone – Siri, home screen, NFC:')}</b> ${esc(t('In the Shortcuts app, make a new shortcut with the action “Get Contents of URL”, paste the link and set the method to POST. Name it, for example, “{name} done” – then “Hey Siri, {name} done” checks it off. For a sticker: Shortcuts → Automation → NFC.', { name: g.name }))}</p>
+      <p><b>${t('Android – NFC sticker:')}</b> ${esc(t('Write the link onto an NFC sticker, for example with the free app NFC Tools (Write → Add a record → URL). Hold your phone to the sticker: the link opens and checks the plant off.'))}</p>
+      <p><b>${t('Home Assistant and others:')}</b> ${esc(t('Send a POST request to the link; the answer is one line of text.'))}</p>
+      <p class="muted">${esc(t('The link works without your password: whoever has it can check off this plant – nothing else. It works wherever your phone can reach your server, at home or via VPN.'))}</p>
+    </details>`;
+}
+function quickWire(g) {
+  const redraw = (s) => { setState(s); const fresh = state.good.find((x) => x.id === g.id); if (fresh) openGoodDetail(fresh); };
+  const make = async () => { try { redraw(await api(`good/${g.id}/quick`, { method: 'POST' })); } catch (err) { toast({ title: t('Could not save'), text: err.message }); } };
+  if ($('#qMake')) $('#qMake').onclick = make;
+  if ($('#qNew')) $('#qNew').onclick = (e) => {
+    if (!e.target.classList.contains('sure')) { e.target.classList.add('sure'); e.target.textContent = t('The old link stops working – sure?'); return; }
+    make().then(() => toast({ title: t('New link'), text: t('Put the new link into your shortcut or onto your sticker.') }));
+  };
+  if ($('#qDel')) $('#qDel').onclick = async (e) => {
+    if (!e.target.classList.contains('sure')) { e.target.classList.add('sure'); e.target.textContent = t('Really remove?'); return; }
+    try { redraw(await api(`good/${g.id}/quick`, { method: 'DELETE' })); } catch (err) { toast({ title: t('Could not save'), text: err.message }); }
+  };
+  if ($('#qCopy')) $('#qCopy').onclick = async () => {
+    const input = $('#qUrl');
+    let ok = false;
+    try { await navigator.clipboard.writeText(input.value); ok = true; } catch { /* not over plain http */ }
+    if (!ok) { input.focus(); input.select(); try { ok = document.execCommand('copy'); } catch { ok = false; } }
+    toast(ok ? { title: t('Copied'), text: t('The link is on your clipboard.') } : { title: t('Copy by hand'), text: t('The link is selected – copy it with your device’s copy command.') });
+  };
 }
 
 // ---------- calendar view ----------

@@ -33,6 +33,19 @@ and can remind you on your phone at a chosen hour (only if it is not done yet).
 
 ![A good habit: the moss ball](docs/good.jpg)
 
+**Shortcuts and NFC stickers** – check a plant off without opening the app. In the plant's story,
+*Create a link* gives it a secret address (`/q/…`):
+- **iPhone:** a shortcut with the action *Get Contents of URL* (method POST) – then
+  *"Hey Siri, Reading done"*, a button on the home screen, or an NFC automation.
+- **Android:** write the link onto an NFC sticker (e.g. with NFC Tools). Holding the phone to it
+  opens a small page that checks the plant off.
+- **Home Assistant, Stream Deck, curl:** `curl -X POST http://<nas-ip>:6620/q/<secret>` – the
+  answer is one line of text.
+
+The link works without the password – whoever has it can check off that one plant, nothing
+else. *New link* retires the old one at once. Link previews in chats don't check anything off;
+only a POST or a browser that runs the page does.
+
 **Calendar** – a month view of every day: clean days, slips, which good habits were done,
 achievements. Tap a day to see what happened (slip times and triggers, cravings ridden out, the
 day of each streak, new stages, care, visitor orders); filter by one tree or plant.
