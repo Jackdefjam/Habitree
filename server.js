@@ -10,6 +10,7 @@ import {
   ITEMS, SCENES, PALETTES, MAX_STAGE, newlyUnlocked, unlockedItems, unlockedPalettes, unlockedScenes, wildOf, currentStart, stageInfo,
   ACHIEVEMENTS, SHAPES, ordersOf, takeOrder, orderAt, cleanStyle, styleIsNatural, potTierFor, streaksOf, achText,
   PLANTS, goodStats, DAY_RE, addDays, isEventItem, STAGES, weekOf, parseDay, dayKey, riskOf, riskWindow, cleanPlans, jarOf,
+  FRAMES, unlockedFrames,
 } from './public/game.js';
 import { tl, pickLang, acceptLang, durShort, locale, LANGS } from './public/i18n.js';
 
@@ -370,6 +371,7 @@ function importOf(raw) {
       palette: PALETTES[h.palette] ? h.palette : 'moss', startedAt,
       costPerDay: plus(h.costPerDay), minutesPerDay: plus(h.minutesPerDay), reason: String(h.reason || '').slice(0, 280),
     };
+    if (FRAMES[h.frame] && h.frame !== 'none') out.frame = h.frame;
     if (h.care && typeof h.care === 'object' && isoOf(h.care.since)) {
       out.care = { since: isoOf(h.care.since), cut: [...new Set((Array.isArray(h.care.cut) ? h.care.cut : []).map(Number).filter((k) => Number.isInteger(k) && k >= 0 && k < 64))] };
     }
@@ -546,7 +548,13 @@ function cleanHabit(input, existing = {}) {
     costPerDay: input.costPerDay !== undefined ? num(input.costPerDay) : (existing.costPerDay || 0),
     minutesPerDay: input.minutesPerDay !== undefined ? num(input.minutesPerDay) : (existing.minutesPerDay || 0),
     reason: String(input.reason ?? existing.reason ?? '').slice(0, 280),
+    frame: frameOf(input, existing),
   };
+}
+// the frame on the workbench and the shelf: only one that is unlocked; "none" or anything else means none
+function frameOf(input, existing) {
+  if (input.frame === undefined) return existing.frame || null;
+  return input.frame !== 'none' && unlockedFrames(db.achievements).has(input.frame) ? input.frame : null;
 }
 
 // a good habit: done daily or n times a week; the plant grows with every check
@@ -561,6 +569,7 @@ function cleanGood(input, existing = {}) {
     name, per, times, remindAt,
     plant: PLANTS[input.plant] ? input.plant : (existing.plant || 'moss'),
     reason: String(input.reason ?? existing.reason ?? '').slice(0, 280),
+    frame: frameOf(input, existing),
   };
 }
 
@@ -644,6 +653,7 @@ function snapshotNotify() {
 function rewardName(a, L) {
   const T = (k, v) => tl(L, k, v);
   if (a.reward.item) return T('New for your garden: {name}', { name: T(ITEMS[a.reward.item].name) });
+  if (a.reward.frame) return T('New frame for your trees: {name}', { name: T(FRAMES[a.reward.frame].name) });
   if (a.reward.scene) return T('New horizon: {name}', { name: T(SCENES[a.reward.scene].name) });
   return T('New leaf colour: {name}', { name: T(PALETTES[a.reward.palette].name) });
 }

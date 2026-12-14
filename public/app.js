@@ -3,6 +3,7 @@ import {
   newlyUnlocked, unlockedPalettes, achievementFor, streaksOf, currentStart, DAY, HOUR, MIN, SCENES, wildOf, WILD_MAX,
   seasonOf, ordersOf, orderAt, SHAPES, achText,
   goodStats, GROW, MAX_GROW, PLANTS, dayKey, addDays, eventActive, riskOf, riskWindow, jarOf, goalProgress, nextGoal,
+  FRAMES, unlockedFrames,
 } from './game.js';
 import { renderPlant, plantSample } from './plants.js';
 import * as Cal from './calendar.js';
@@ -10,6 +11,7 @@ import { t, tn, lc, has, nf, U, locale, getLang, setLang, pickLang, translateDom
 import { sceneThumb } from './scenes.js';
 import { weatherLabel } from './sky.js';
 import { renderWishLantern } from './items.js';
+import { renderFrame, framedArt } from './frames.js';
 import * as Care from './care.js';
 import * as Orders from './topiary.js';
 import * as Studio from './studio.js';
@@ -242,6 +244,7 @@ function renderTrees() {
         <article class="bench-card">
           <div class="bench-tree" title="${t('Tap me')}">
             <div class="bench-art"></div>
+            <div class="bench-frame" aria-hidden="true"></div>
             <div class="bubble" hidden><span></span><button class="pill" hidden></button></div>
           </div>
           <div class="bench-info quit-info">
@@ -392,9 +395,9 @@ function updateCard(h, now) {
   const ms = now - currentStart(h);
   const info = stageInfo(ms);
   const wild = wildOf(h, now);
-  const key = `${info.index}:${h.palette}:${wild.length}:${h.styleAt || ''}`;
+  const key = `${info.index}:${h.palette}:${wild.length}:${h.styleAt || ''}:${h.frame || ''}`;
   if (c.key !== key && !c.busy) {
-    c.el.querySelector('.slot-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { backdrop: false, zoom: true, wild, style: h.style });
+    c.el.querySelector('.slot-art').innerHTML = framedArt(h.frame, renderBonsai(h.id, info.index, h.palette, { backdrop: false, zoom: true, wild, style: h.style }), 96);
     const b = c.el.querySelector('.slot-badge');
     b.hidden = wild.length < 3; b.textContent = `✂${wild.length}`;
     c.key = key;
@@ -404,6 +407,7 @@ function updateCard(h, now) {
 
   // the workbench
   const fullKey = `${h.id}:${info.index}:${h.palette}:${wild.join(',')}:${h.styleAt || ''}`;
+  benchFrame(h.frame);
   if (bench.key !== fullKey && !bench.busy) {
     $('.bench-art').innerHTML = renderBonsai(h.id, info.index, h.palette, { title: h.name, wild, style: h.style });
     bench.key = fullKey;
@@ -417,6 +421,34 @@ function updateCard(h, now) {
   $('.quit-info .bar > i').style.width = (info.progress * 100).toFixed(2) + '%';
   $('.quit-info .next').textContent = info.next ? t('{stage} in {time}', { stage: t(info.next.name), time: countdown(info.remaining) }) : t('Fully grown – eternal');
   updateRiskNote(h, now);
+}
+
+// ---------- frames on the workbench ----------
+let frameKey = '', frameObs = null, frameBox = null;
+function benchFrame(kind) {
+  const box = $('.bench-tree');
+  if (!box) return;
+  // redraw when the box changes size (window, phone turned) – and watch the new box if the workbench was rebuilt
+  if (frameBox !== box && window.ResizeObserver) {
+    if (frameObs) frameObs.disconnect();
+    frameObs = new ResizeObserver(() => { frameKey = ''; benchFrame(box.dataset.frame || ''); });
+    frameObs.observe(box);
+    frameBox = box;
+    frameKey = '';
+  }
+  const k = FRAMES[kind] && kind !== 'none' ? kind : '';
+  const w = Math.round(box.clientWidth), h = Math.round(box.clientHeight), key = `${k}:${w}x${h}`;
+  if (key === frameKey) return;
+  frameKey = key;
+  box.dataset.frame = k;
+  // the framed picture hangs with a little air around it; the moon window is the wall itself
+  const mg = k === 'moon' ? 0 : Math.round(Math.max(10, Math.min(w, h) * 0.045));
+  const fr = k ? renderFrame(k, w - 2 * mg, h - 2 * mg) : null;
+  const art = $('.bench-art', box), holder = $('.bench-frame', box);
+  holder.innerHTML = fr ? fr.svg : '';
+  holder.style.inset = fr ? `${mg}px` : '';
+  box.classList.toggle('framed', !!fr);
+  art.style.inset = fr ? `${mg + fr.inset.t}px ${mg + fr.inset.r}px ${mg + fr.inset.b}px ${mg + fr.inset.l}px` : '';
 }
 
 // ---------- tricky times and if-then plans ----------
@@ -527,15 +559,16 @@ function updateGoodCard(g) {
   const c = cards.get(g.id);
   if (!c) return;
   const s = gStats(g), today = dayKey();
-  const key = `${s.grow.index}:${g.plant}:${s.fresh}:${s.doneToday}:${getSeason()}`;
+  const key = `${s.grow.index}:${g.plant}:${s.fresh}:${s.doneToday}:${getSeason()}:${g.frame || ''}`;
   if (c.key !== key && !c.busy) {
-    c.el.querySelector('.slot-art').innerHTML = plantArt(g, { backdrop: false, zoom: true });
+    c.el.querySelector('.slot-art').innerHTML = framedArt(g.frame, plantArt(g, { backdrop: false, zoom: true }), 96, '#eef0e2');
     c.el.classList.toggle('done', s.doneToday || s.met);
     c.key = key;
   }
   c.el.querySelector('.slot-time').textContent = slotGood(s);
   if (g.id !== selected()?.id) return;
   const fullKey = 'g:' + g.id + ':' + key;
+  benchFrame(g.frame);
   if (bench.key !== fullKey && !bench.busy) { $('.bench-art').innerHTML = plantArt(g, { title: g.name }); bench.key = fullKey; }
   $('.g-goal').textContent = goodGoal(g) + (g.remindAt !== null && g.remindAt !== undefined ? ' · ' + t('reminder at {h}:00', { h: g.remindAt }) : '');
   $('.g-streak b').textContent = s.streak;
@@ -775,16 +808,23 @@ function confetti(host, colors) {
   }
 }
 
+// a frame preview: a small sample tree in the frame
+let frameSample = null;
+const sampleTree = () => (frameSample ||= renderBonsai('frame-sample', 15, 'moss', { backdrop: false, zoom: true }));
+const frameArt = (k) => framedArt(k, sampleTree(), 96);
 function rewardArt(a) {
   if (a.reward.scene) return sceneThumb(a.reward.scene);
+  if (a.reward.frame) return frameArt(a.reward.frame);
   return a.reward.item ? Garden.itemArt(a.reward.item) : paletteArt(a.reward.palette);
 }
 function rewardName(a) {
+  if (a.reward.frame) return t(FRAMES[a.reward.frame].name);
   return t(a.reward.scene ? SCENES[a.reward.scene].name : a.reward.item ? ITEMS[a.reward.item].name : PALETTES[a.reward.palette].name);
 }
 function rewardText(a) {
   const name = rewardName(a);
   if (a.reward.scene) return t('New horizon: {name}', { name });
+  if (a.reward.frame) return t('New frame for your trees: {name}', { name });
   return a.reward.item ? t('New for your garden: {name}', { name }) : t('New leaf colour: {name}', { name });
 }
 
@@ -895,7 +935,8 @@ function announce() {
     list.forEach((a) => toast({
       art: rewardArt(a), medal: a.cat,
       title: t('Achievement unlocked'), text: t(a.name), sub: rewardText(a),
-      action: a.reward.item || a.reward.scene ? [a.reward.scene ? t('Try it') : t('Place it'), () => { go('garden'); Garden.setEditing(true); }] : null,
+      action: a.reward.frame ? [t('Try it'), () => { go('trees'); const h = selected(); if (h) openHabitForm(h.id, '', null, 'frame'); }]
+        : a.reward.item || a.reward.scene ? [a.reward.scene ? t('Try it') : t('Place it'), () => { go('garden'); Garden.setEditing(true); }] : null,
     }));
   }
   achSeen = [...achSeen, ...fresh];
@@ -964,7 +1005,18 @@ function buildPalette(selected) {
   }).join('');
 }
 
-function openHabitForm(id = null, presetName = '', kind = null) {
+function buildFrames(selected) {
+  const allowed = unlockedFrames(state.achievements);
+  $('#frameChoices').innerHTML = Object.entries(FRAMES).map(([k, fr]) => {
+    const ok = allowed.has(k), a = ok ? null : achievementFor(k);
+    return `<label class="frame-opt ${ok ? '' : 'locked'}" title="${esc(ok ? t(fr.name) : t('{name} – unlock with “{ach}”', { name: t(fr.name), ach: t(a?.name || '') }))}">
+      <input type="radio" name="frame" value="${k}" ${k === (selected || 'none') ? 'checked' : ''} ${ok ? '' : 'disabled'}>
+      <span class="fa">${k === 'none' ? sampleTree() : frameArt(k)}${ok ? '' : '<i class="lock" aria-hidden="true">🔒</i>'}</span>
+      <b>${esc(t(fr.name))}</b></label>`;
+  }).join('');
+}
+
+function openHabitForm(id = null, presetName = '', kind = null, focus = null) {
   editId = id;
   const existing = findAny(id);
   const f = $('#habitForm');
@@ -972,7 +1024,9 @@ function openHabitForm(id = null, presetName = '', kind = null) {
   f.kind.value = existing ? (isGood(existing) ? 'good' : 'quit') : kind === 'good' ? 'good' : 'quit';
   $('#kindPick').hidden = !!existing;
   fillHabitForm(existing, presetName);
+  buildFrames(existing && existing.frame);
   $('#habitDlg').showModal();
+  if (focus === 'frame') $('#framePick').scrollIntoView({ block: 'center' });
   if (!presetName) f.name.focus();
 }
 
@@ -1027,13 +1081,14 @@ $('#habitForm').addEventListener('submit', async (e) => {
   try {
     let s;
     if (good) {
-      const body = { name: f.name.value, plant: f.plant.value, per: f.per.value, times: f.times.value, remindAt: f.remindAt.value === '' ? null : Number(f.remindAt.value), reason: f.reason.value };
+      const body = { name: f.name.value, plant: f.plant.value, per: f.per.value, times: f.times.value, remindAt: f.remindAt.value === '' ? null : Number(f.remindAt.value), reason: f.reason.value, frame: f.frame.value };
       s = editId ? await api('good/' + editId, { method: 'PUT', body }) : await api('good', { method: 'POST', body });
     } else {
       const body = {
         name: f.name.value,
         startedAt: new Date(f.startedAt.value || Date.now()).toISOString(),
         palette: f.palette.value,
+        frame: f.frame.value,
         costPerDay: f.costPerDay.value || 0,
         minutesPerDay: f.minutesPerDay.value || 0,
         reason: f.reason.value,

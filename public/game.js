@@ -446,8 +446,24 @@ export function context(state, now) {
       return m;
     }, {}),
     urges: hs.reduce((a, x) => a + (x.h.urges || []).length, 0),
+    plans: hs.reduce((a, x) => a + (x.h.plans || []).length, 0),
+    treats: (state.goals || []).filter((g) => g.redeemedAt).length,
   };
 }
+
+// ---------- frames for trees and plants on the workbench and the shelf ----------
+export const FRAMES = {
+  none: { name: 'No frame', starter: true },
+  paper: { name: 'Paper mat', starter: true },
+  wood: { name: 'Wooden frame' },
+  bamboo: { name: 'Bamboo frame' },
+  shoji: { name: 'Shoji frame' },
+  lacquer: { name: 'Black lacquer' },
+  vermilion: { name: 'Vermilion lacquer' },
+  scroll: { name: 'Hanging scroll' },
+  moon: { name: 'Moon window' },
+  gold: { name: 'Gold frame' },
+};
 
 // ---------- achievements ----------
 export const CATS = ['Streaks', 'Growing', 'Garden', 'Care', 'Resilience', 'Time', 'Kept', 'Mastery'];
@@ -486,6 +502,10 @@ export const ACHIEVEMENTS = [
     check: (c) => ({ value: c.checks, target: 50 }) },
   { id: 'both', cat: 'Growing', name: 'Letting go, growing on', desc: 'Grow a tree and a good-habit plant at the same time', reward: { palette: 'jade' }, unit: 'count',
     check: (c) => ({ value: Math.min(c.count, c.good), target: 1 }) },
+  { id: 'checks100', cat: 'Growing', name: 'Green fingers', desc: 'Check off good habits 100 times', reward: { frame: 'bamboo' }, unit: 'count',
+    check: (c) => ({ value: c.checks, target: 100 }) },
+  { id: 'good30', cat: 'Growing', name: 'Taken root', desc: 'Keep a good habit going 30 times in a row – days or weeks, as you set it', reward: { frame: 'shoji' }, unit: 'count',
+    check: (c) => ({ value: c.goodBest, target: 30 }) },
 
   { id: 'seed', cat: 'Garden', name: 'First seed', desc: 'Plant your first tree', reward: { item: 'crane' }, unit: 'count',
     check: (c) => ({ value: c.count, target: 1 }) },
@@ -531,6 +551,8 @@ export const ACHIEVEMENTS = [
     check: (c) => ({ value: c.urges, target: 1 }) },
   { id: 'urge10', cat: 'Resilience', name: 'Urge surfer', desc: 'Ride out ten cravings with the SOS button', reward: { item: 'ripples' }, unit: 'count',
     check: (c) => ({ value: c.urges, target: 10 }) },
+  { id: 'plan1', cat: 'Resilience', name: 'Prepared', desc: 'Make your first if-then plan', reward: { frame: 'wood' }, unit: 'count',
+    check: (c) => ({ value: c.plans, target: 1 }) },
 
   total('total100h', 'Hundred hours', 100 * HOUR, '100 hours', 'chochin'),
   total('total30d', 'Thirty days of calm', 30 * DAY, '30 days', 'cherry'),
@@ -543,6 +565,12 @@ export const ACHIEVEMENTS = [
     check: (c) => ({ value: c.kept, target: 500 }) },
   { id: 'time24h', cat: 'Kept', name: 'Found time', desc: 'Reclaim 24 hours of your life', reward: { item: 'bench' }, unit: 'min',
     check: (c) => ({ value: c.reclaimed, target: 24 * 60 }) },
+  { id: 'time7d', cat: 'Kept', name: 'A week found', desc: 'Reclaim seven days of your life', reward: { frame: 'scroll' }, unit: 'min',
+    check: (c) => ({ value: c.reclaimed, target: 7 * 24 * 60 }) },
+  { id: 'treat1', cat: 'Kept', name: 'Treat yourself', desc: 'Reach a savings goal and treat yourself', reward: { frame: 'vermilion' }, unit: 'count',
+    check: (c) => ({ value: c.treats, target: 1 }) },
+  { id: 'kept1000', cat: 'Kept', name: 'Golden years', desc: 'Keep 1000 that you would have spent', reward: { frame: 'gold' }, unit: 'money',
+    check: (c) => ({ value: c.kept, target: 1000 }) },
 
   { id: 'snip1', cat: 'Care', name: 'First snip', desc: 'Trim a tree for the first time', reward: { scene: 'fuji' }, unit: 'count',
     check: (c) => ({ value: c.trims, target: 1 }) },
@@ -560,6 +588,8 @@ export const ACHIEVEMENTS = [
     check: (c) => ({ value: c.perfectOrders, target: 10 }) },
   { id: 'snip100', cat: 'Care', name: 'Master of the shears', desc: 'Remove 100 wild shoots, weeds or dead leaves', reward: { scene: 'sea' }, unit: 'count',
     check: (c) => ({ value: c.trims, target: 100 }) },
+  { id: 'care30', cat: 'Care', name: 'Faithful gardener', desc: 'Care for your trees on 30 different days', reward: { frame: 'lacquer' }, unit: 'count',
+    check: (c) => ({ value: c.careDays, target: 30 }) },
 
   { id: 'newyear', cat: 'Garden', name: 'New Year in the garden', desc: 'Place a New Year decoration (only between 24 December and 7 January)', reward: { item: 'daruma' }, unit: 'count', event: 'newyear',
     check: (c) => ({ value: c.eventPlaced.newyear || 0, target: 1 }) },
@@ -572,6 +602,8 @@ export const ACHIEVEMENTS = [
 
   { id: 'designer', cat: 'Mastery', name: 'Garden designer', desc: 'Place 10 decorations in your garden', reward: { item: 'cairn' }, unit: 'count',
     check: (c) => ({ value: c.items, target: 10 }) },
+  { id: 'designer25', cat: 'Mastery', name: 'Garden architect', desc: 'Place 25 decorations in your garden', reward: { frame: 'moon' }, unit: 'count',
+    check: (c) => ({ value: c.items, target: 25 }) },
   { id: 'collector', cat: 'Mastery', name: 'Collector', desc: 'Unlock 12 achievements', reward: { palette: 'frost' }, unit: 'count',
     check: (c) => ({ value: Object.keys(c.unlocked).filter((k) => k !== 'collector' && k !== 'master' && !EVENT_ACH.has(k)).length, target: 12 }) },
   { id: 'master', cat: 'Mastery', name: 'Master gardener', desc: 'Unlock every other achievement', reward: { palette: 'aurum' }, unit: 'count',
@@ -628,5 +660,11 @@ export function unlockedScenes(achievements = {}) {
   return set;
 }
 
+export function unlockedFrames(achievements = {}) {
+  const set = new Set(Object.keys(FRAMES).filter((k) => FRAMES[k].starter));
+  for (const a of ACHIEVEMENTS) if (achievements[a.id] && a.reward.frame) set.add(a.reward.frame);
+  return set;
+}
+
 export const achievementFor = (reward) =>
-  ACHIEVEMENTS.find((a) => a.reward.item === reward || a.reward.palette === reward || a.reward.scene === reward);
+  ACHIEVEMENTS.find((a) => a.reward.item === reward || a.reward.palette === reward || a.reward.scene === reward || a.reward.frame === reward);

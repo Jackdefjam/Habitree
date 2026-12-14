@@ -16,11 +16,12 @@ blossoms → deadwood → a paper crane → golden leaves. The pot is upgraded f
 **Garden** – a cut-paper diorama with all your trees. Tap *Arrange garden* to drag trees
 and decorations around (further back = smaller), flip them, or put them away.
 
-**47 achievements** in eight groups (streaks, growing, garden, care, resilience, time, money
+**55 achievements** in eight groups (streaks, growing, garden, care, resilience, time, money
 kept, mastery). Each one unlocks something: around 40 garden decorations (stone lantern, red
 bridge, pagoda, torii, koi pond, tea house, moon gate, lucky cat, paper crane, watering can,
-iris bed, bird house, daruma, wind chime, paper parasol, moon rabbit …), streams, five horizons
-or one of four extra leaf colours. Achievements are permanent – a slip never takes them away.
+iris bed, bird house, daruma, wind chime, paper parasol, moon rabbit …), streams, five horizons,
+one of four extra leaf colours or a frame for your trees. Achievements are permanent – a slip
+never takes them away.
 
 **Good habits** – you don't only let go, you also build something: training, reading, early to
 bed … *+ Plant → Grow* gives the habit its own plant – a moss ball (kokedama), bamboo or a lotus
@@ -146,6 +147,13 @@ switched on per device with the speaker button; volume under ⚙ Settings.
 **Workbench** – all trees stand on a wooden shelf; tap one and it hops onto the workbench,
 where care, story and “I slipped” are one tap away. Swipe or use ← → to switch trees, and tap
 the tree to hear what it has to say (how long until its next stage, your reason, money kept …).
+
+**Frames** – give each tree and plant its own frame on the shelf and the workbench (*Edit* →
+*Frame on the workbench*). The paper mat is there from the start; achievements unlock a wooden
+frame, bamboo, shoji, black and vermilion lacquer, a hanging scroll, a round moon window and a
+gold frame.
+
+![Framed trees on the shelf, and a hanging scroll on the workbench](docs/frames.jpg)
 
 **Shape your own tree** – every tree can be styled over the years, like a real bonsai:
 *Prune* branches (their side branches go with them; even the crown can come off), *Trim* or
