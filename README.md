@@ -7,6 +7,18 @@ streak, achievements and garden stay. Every good habit is a plant you water with
 
 ## What's inside
 
+**Start page** – the app opens on a hub. Through open shōji doors you see your garden as it looks
+right now: time of day, the real weather, every tree and decoration. When the app starts, the doors
+slide open; *Enter the garden* (or a tap on the window) walks you in. Next to it, *Today* lists your
+good habits with a *Water* button each, and what is waiting in the garden: a tricky hour coming up
+(with your if-then plan), trees growing wild, a visitor with a wish, a reached savings goal, new
+decorations, a stage that is close. Below, every tree with its running streak and the way to its
+next stage – tap one for the workbench, or the little gate to see it in the garden. Wooden plaques
+lead to the calendar, achievements, insights, herbarium and savings goals. `#garden`, `#trees` …
+at the end of the address open that view directly.
+
+![The start page: the garden through open shōji doors, today, and every tree](docs/home.jpg)
+
 **33 growth stages** – fast at first (10 min, 30 min, 1 h, 2 h …) when quitting is hardest,
 slower later (… 6 months, 1 year, 2 years, 3 years). Every stage changes something visible:
 seed → hook → seed leaves → sapling → branches → layered leaf pads → surface roots → moss →

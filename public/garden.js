@@ -610,3 +610,34 @@ function updateHint() {
   else if (!st.habits.length && !(st.good || []).length) hint.textContent = '';
   else hint.textContent = t('Tap a tree to see its story.');
 }
+
+// ---------- the garden seen from the start page ----------
+// A still copy of the scene as it looks right now – horizon, light, weather, trees and decorations –
+// without names, tools or anything to click. Ids inside the copy get their own names, so the copy and
+// the garden never share a gradient or a clip.
+export function postcard() {
+  if (!scene) return '';
+  const copy = scene.cloneNode(true);
+  copy.querySelectorAll('.g-tags, .g-tools, .g-empty').forEach((x) => x.remove());
+  copy.querySelectorAll('.sel, .pop, .g-focus').forEach((x) => x.classList.remove('sel', 'pop', 'g-focus'));
+  copy.classList.add('g-still');
+  let html = copy.outerHTML;
+  const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+  if (ids.size) {
+    html = html.replace(/\sid="([^"]+)"/g, ' id="$1-pc"')
+      .replace(/url\(#([^)"']+)\)/g, (m, id) => (ids.has(id) ? `url(#${id}-pc)` : m))
+      .replace(/href="#([^"]+)"/g, (m, id) => (ids.has(id) ? `href="#${id}-pc"` : m));
+  }
+  return html;
+}
+
+// show one tree: scroll it into the middle and let it light up for a moment
+export function focus(habitId) {
+  const el = els.get('t:' + habitId);
+  if (!el || !scroller) return;
+  const left = el.offsetLeft - scroller.clientWidth / 2;
+  scroller.scrollTo({ left: Math.max(0, left), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  centered = true;
+  for (const x of [el, el._tag]) { if (!x) continue; x.classList.remove('g-focus'); void x.offsetWidth; x.classList.add('g-focus'); }
+  setTimeout(() => { el.classList.remove('g-focus'); el._tag?.classList.remove('g-focus'); }, 2800);
+}

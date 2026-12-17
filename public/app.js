@@ -19,6 +19,7 @@ import { renderInsights, TRIGGERS, categorize } from './insights.js';
 import { renderBonsai, setSeason, getSeason } from './bonsai.js';
 import { renderItem, paletteArt } from './items.js';
 import * as Garden from './garden.js';
+import * as Hub from './hub.js';
 import * as Review from './review.js';
 import * as Sound from './sound.js';
 
@@ -43,7 +44,10 @@ function applyLang(pref) {
 
 let state = { habits: [], good: [], garden: { items: [], trees: {} }, achievements: {} };
 let currency = 'EUR';
-let view = LS.get('view', 'garden');
+// the app opens on the start page; #garden, #trees … in the address open that view instead
+const VIEWS = ['home', 'garden', 'trees', 'calendar', 'achievements', 'insights'];
+let view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
+if (VIEWS.includes(location.hash.slice(1))) history.replaceState(null, '', location.pathname + location.search);
 let detailId = null, relapseId = null, editId = null;
 let stagesSeen = LS.get('stages', {});
 let achSeen = LS.get('achSeen', null);
@@ -156,6 +160,8 @@ function setState(s) {
   Garden.initSeen(state.achievements);
   renderTrees();
   Garden.updateGarden(state);
+  Hub.renderHub(state);
+  if (view === 'home') Hub.onShow();
   if (view === 'achievements') renderAchievements();
   if (view === 'insights') showInsights();
   if (view === 'calendar') showCalendar();
@@ -176,6 +182,8 @@ function go(v) {
   LS.set('view', v);
   $$('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === v));
   $$('.view').forEach((s) => { s.hidden = s.id !== 'view-' + v; });
+  $('#summary').hidden = v === 'home'; // the start page says it all itself
+  if (v === 'home') { Hub.renderHub(state); Hub.onShow(); }
   if (v === 'achievements') renderAchievements();
   if (v === 'insights') showInsights();
   if (v === 'calendar') showCalendar();
@@ -736,6 +744,7 @@ function tick() {
   refreshWeather();
   allItems().forEach((h) => updateCard(h, now));
   Garden.tick(now);
+  Hub.tickHub(now, view === 'home' && !document.hidden);
   updateSummary(now);
   checkStages(now);
   if (detailId && $('#detailDlg').open) updateDetailLive(now);
@@ -2095,8 +2104,34 @@ Garden.initGarden($('#view-garden'), {
   },
 });
 
+// the start page: every tree and plant at a glance, and the way into the garden
+function showOnBench(id) {
+  if (!findAny(id)) return;
+  selId = id;
+  LS.set('selTree', id);
+  bench.key = '';
+  go('trees');
+  markSelected();
+  tick();
+}
+Hub.initHub($('#hub'), {
+  go,
+  bench: showOnBench,
+  focus: (id) => { go('garden'); requestAnimationFrame(() => Garden.focus(id)); },
+  water: (g, done) => checkGood(g, dayKey(), done),
+  sos: (id) => openSOS(id),
+  plan: (id) => openPlan(id),
+  care: (id) => openCareFor(id),
+  order: () => { go('trees'); Orders.openOrder(state); },
+  goals: () => openGoals(),
+  arrange: () => { go('garden'); Garden.setEditing(true); },
+  herbarium: () => openHerbarium(),
+  plant: (kind) => openHabitForm(null, '', kind),
+});
+$('#brandBtn').onclick = () => go('home');
+
 (async function init() {
-  go(['garden', 'trees', 'calendar', 'achievements', 'insights'].includes(view) ? view : 'garden');
+  go(VIEWS.includes(view) ? view : 'home');
   const s = await api('session');
   if (s.lang && s.lang !== LS.get('lang', 'auto') && applyLang(s.lang)) return;
   currency = s.currency || 'EUR';

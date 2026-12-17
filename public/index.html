@@ -34,11 +34,12 @@
   </svg>
 
   <header class="top">
-    <div class="brand">
+    <button type="button" class="brand" id="brandBtn" aria-label="Home">
       <span class="kanji" aria-hidden="true">盆栽</span>
       <span class="word" data-no-t>habitree</span>
-    </div>
+    </button>
     <nav class="tabs" aria-label="Views">
+      <button class="tab tab-home" data-view="home"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.2c3 .9 15 .9 18 0M4.8 9.4h14.4M7.4 7.3V20M16.6 7.3V20M10.2 9.4v2.6M13.8 9.4v2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="tab-txt">Home</span></button>
       <button class="tab" data-view="garden">Garden<i class="dot" hidden></i></button>
       <button class="tab" data-view="trees">Trees</button>
       <button class="tab" data-view="calendar">Calendar</button>
@@ -60,6 +61,7 @@
   </div>
   <div class="review-cta" id="reviewCta" hidden><div><button class="rc-open" id="reviewOpen"><b>✦</b><span></span></button><button class="rc-hide" id="reviewHide" aria-label="Hide">×</button></div></div>
 
+  <section class="view" id="view-home" hidden><div id="hub"></div></section>
   <section class="view" id="view-garden" hidden></section>
   <section class="view" id="view-trees" hidden><div id="trees" class="trees" aria-live="polite"></div></section>
   <section class="view" id="view-achievements" hidden><div id="ach"></div></section>
