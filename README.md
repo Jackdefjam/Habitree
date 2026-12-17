@@ -188,14 +188,28 @@ English are understood. You see your most common triggers, weekdays and times of
 your streaks are getting longer, and a tip for your biggest trigger. Pick a year or *All time*
 above the charts.
 
+**Statistics** – the top of *Insights* puts the main numbers of the chosen year next to the same
+days of the year before: slips, days without a slip, average and longest streak, the last 30 days,
+and cravings ridden out (or money kept). Below come slips per month, with last year as a line (or a
+three-month average under *All time*); how long your streaks last – the share that made it to day
+1, 3, 7, 14, 30 … (counted the Kaplan–Meier way, so a streak that is still running counts as far as
+it got), with the typical length and, only when the numbers clearly show it, the riskiest days; the
+week at a glance (weekday × time of day); and, with several trees, a table that puts them side by
+side (tap a row to see only that tree). *Export* downloads every slip or every streak of the current
+view as CSV, and the year in review counts the days without a slip.
+
+![Main numbers next to last year, and slips per month](docs/stats.jpg)
+
+![How long streaks last, and the week at a glance](docs/streaks.jpg)
+
 **What it was** – for trees like fast food, alcohol or sweets, switch on *When I log a slip, ask
 what it was* (*Edit* → *What it was*) and keep a short list of your own: McDonald's, chips, beer …
 (ideas come from the tree's name). After a slip you tap what it was, or type something new, which
 joins the list. Under *Insights* this adds up to a ranking with shares, a month-by-month chart, the
 usual weekday and time of day for each thing, and a comparison with the year before (the same
 stretch of the year while it is still running). Older slips can be filled in from the tree's story
-(✎), the year in review names the top three, and *Export as CSV* downloads every slip of the
-current view for Excel or LibreOffice – made in the browser, nothing is sent anywhere.
+(✎), the year in review names the top three, and *Export → Slips as CSV* downloads every slip of
+the current view for Excel or LibreOffice – made in the browser, nothing is sent anywhere.
 
 ![What it was: ranking and month by month for one year](docs/what.jpg)
 

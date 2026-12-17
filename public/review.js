@@ -5,6 +5,7 @@ import { renderBonsai } from './bonsai.js';
 import { renderPlant } from './plants.js';
 import { buildIndex } from './calendar.js';
 import { t, tn, nf, locale } from './i18n.js';
+import { cleanDays } from './stats.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ts = (d) => new Date(d).getTime();
@@ -92,6 +93,7 @@ export function yearStats(state, year, now = Date.now()) {
     S.cleanMs += mine;
   }
   S.what = [...W.values()].sort((a, b) => b.n - a.n || a.w.localeCompare(b.w)).slice(0, 3);
+  S.clean = cleanDays(state.habits.filter((h) => ts(h.startedAt) < Y1), { from: Y0, to: Y1 }, now);
   // the quietest month: fewest slips among the months that were tracked (complete ones if there are any)
   const done = (m) => new Date(year, m + 1, 1).getTime() <= Y1;
   let months = S.monthTracked.map((on, m) => (on ? m : -1)).filter((m) => m >= 0);
@@ -337,6 +339,7 @@ function build() {
         : S.comebacks ? tn(S.comebacks, 'And you got back up – {n} time it turned into a new streak of a week or more.', 'And you got back up – {n} times it turned into a new streak of a week or more.')
         : t('Every slip is part of the path. Each one was followed by a fresh start.')}</p>
       ${S.slips ? `<div class="rv-months">${bars}</div>` : ''}
+      ${S.slips && S.clean.days ? `<p class="rv-sub">${t('{n} of {total} days without a slip – {pct}.', { n: S.clean.clean, total: S.clean.days, pct: nf(Math.round((S.clean.clean / S.clean.days) * 100)) + (locale() ? '\u00a0%' : '%') })}</p>` : ''}
       ${S.what.length ? `<p class="rv-sub">${t('Most often: {list}.', { list: S.what.map((x) => `${esc(x.w)} (${x.n}×)`).join(', ') })}</p>` : ''}
       ${S.urges ? `<p class="rv-sub">${tn(S.urges, 'With the SOS button you rode out {n} craving.', 'With the SOS button you rode out {n} cravings.')}</p>` : ''}
       ${S.quiet ? `<p class="rv-sub">${S.quiet.n ? t('Quietest month: {month} with only {n}.', { month: esc(mf.format(new Date(year, S.quiet.m, 1))), n: S.quiet.n }) : t('Quietest month: {month} – not a single slip.', { month: esc(mf.format(new Date(year, S.quiet.m, 1))) })}</p>` : ''}`);

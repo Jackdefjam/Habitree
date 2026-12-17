@@ -686,10 +686,12 @@ fieldset.what-set legend { font-size: 13px; color: var(--muted); padding: 0; mar
 .ins-filter { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 18px; }
 .ins-empty { background: var(--paper); border-radius: 16px; padding: 22px 24px; box-shadow: var(--shadow-sm); max-width: 620px; }
 .ins-empty p { margin: 0 0 6px; }
-.ins-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+.ins-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
 .tile { background: var(--paper); border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 2px; }
 .tile span { font-size: 12px; color: var(--muted); }
 .tile b { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.ins-note { margin: -6px 0 14px; font-size: 12px; color: var(--muted); }
 .ins-card { background: var(--paper); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow-sm); margin-bottom: 14px; }
 .ins-card h3 { margin: 0 0 4px; font-family: var(--serif); font-weight: 400; font-size: 19px; }
 .ins-sub { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
@@ -697,7 +699,7 @@ fieldset.what-set legend { font-size: 13px; color: var(--muted); padding: 0; mar
 .ins-tip { margin: 12px 0 0; padding: 10px 14px; background: var(--paper-2); border-radius: 12px; font-family: var(--serif); font-style: italic; color: #5d564c; }
 .ins-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .ins-grid .ins-card { margin-bottom: 0; }
-.ins-grid + .ins-card { margin-top: 14px; }
+.ins-grid + .ins-card, .ins-grid + .ins-grid { margin-top: 14px; }
 .hbars { display: grid; gap: 6px; margin-top: 8px; }
 .hrow { display: grid; grid-template-columns: 10.5em 1fr; align-items: center; gap: 10px; font-size: 13px; outline: none; }
 .hrow:focus-visible .htrack i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--ink); }
@@ -721,7 +723,42 @@ fieldset.what-set legend { font-size: 13px; color: var(--muted); padding: 0; mar
 .ins-tooltip { position: fixed; z-index: 70; transform: translate(-50%, calc(-100% - 12px)); pointer-events: none; background: var(--ink); color: var(--paper); font-size: 12px; padding: 5px 9px; border-radius: 8px; white-space: pre; line-height: 1.45; }
 /* year filter, CSV and the "what it was" cards */
 .ins-years { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: -8px 0 18px; }
-.ins-years .ins-csv { margin-left: auto; }
+.ins-export { margin-left: auto; position: relative; }
+.ins-export summary { list-style: none; cursor: pointer; }
+.ins-export summary::-webkit-details-marker { display: none; }
+.ins-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; background: var(--paper); border-radius: 12px; box-shadow: var(--shadow-sm), 0 8px 24px rgba(46, 42, 37, .14); padding: 6px; display: grid; min-width: 190px; }
+.ins-menu button { border: 0; background: none; text-align: left; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.ins-menu button:hover, .ins-menu button:focus-visible { background: var(--paper-2); }
+.ins-grid.one { grid-template-columns: 1fr; }
+/* slips per month: bars with a line, crosshair on hover */
+.trend { min-height: 200px; margin-top: 4px; }
+.trend svg { display: block; overflow: visible; outline: none; touch-action: pan-y; }
+.trend svg:focus-visible { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--ink); border-radius: 6px; }
+.trend .tg { stroke: rgba(46, 42, 37, .1); stroke-width: 1; }
+.trend .ty { font-size: 10px; fill: var(--muted); text-anchor: end; font-variant-numeric: tabular-nums; }
+.trend .tx { font-size: 11px; fill: var(--muted); text-anchor: middle; }
+.trend .tv { font-size: 12px; font-weight: 600; fill: var(--ink); text-anchor: middle; }
+.trend .tcross { stroke: rgba(46, 42, 37, .35); stroke-width: 1; stroke-dasharray: 3 3; }
+.legend i.ln { height: 3px; width: 14px; border-radius: 2px; }
+/* how long streaks last */
+.ins-axis { margin: -2px 0 0; font-size: 11px; color: var(--muted); text-align: center; }
+.cols.surv { position: relative; border-top: 1px dashed rgba(46, 42, 37, .14); margin-top: 26px; }
+.surv-top { position: absolute; left: 0; top: -15px; font-size: 10px; color: var(--muted); }
+/* the week at a glance */
+.hm { display: grid; grid-template-columns: auto repeat(8, 1fr); gap: 3px; margin-top: 10px; align-items: center; }
+.hm-h { font-size: 11px; color: var(--muted); text-align: left; padding-left: 1px; font-variant-numeric: tabular-nums; }
+.hm-d { font-size: 11px; color: var(--muted); padding-right: 6px; }
+.hm-c { display: block; height: 24px; border-radius: 5px; outline: none; font-style: normal; font-size: 11px; font-weight: 600; color: #fff; text-align: center; line-height: 24px; font-variant-numeric: tabular-nums; }
+.hm-c.hm-0 { background: transparent; box-shadow: inset 0 0 0 1px rgba(46, 42, 37, .1); }
+.hm .hm-c:hover, .hm .hm-c:focus-visible { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--ink); }
+.hm-legend { display: flex; align-items: center; gap: 3px; margin: 10px 0 2px; font-size: 11px; color: var(--muted); }
+.hm-legend .hm-c { width: 16px; height: 12px; border-radius: 3px; }
+.hm-legend span { padding: 0 3px; }
+.hm-legend .hm-gap { width: 8px; }
+/* trees side by side */
+.tree-table tbody tr { cursor: pointer; outline: none; }
+.tree-table tbody tr:hover td, .tree-table tbody tr:focus-visible td { background: var(--paper-2); }
+.tree-table td:first-child { font-weight: 500; }
 .what-bars .htrack small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 4px; font-size: 12px; color: var(--ink); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -744,12 +781,15 @@ fieldset.what-set legend { font-size: 13px; color: var(--muted); padding: 0; mar
 @media (max-width: 560px) {
   .what-table { font-size: 12px; }
   .what-table th, .what-table td { padding-right: 9px; }
-  .what-table .w-last { display: none; }
-  .ins-years .ins-csv { margin-left: 0; }
+  .what-table .w-last, .tree-table .tc-opt { display: none; }
+  .tree-table th { white-space: normal; vertical-align: bottom; }
+  .ins-export { margin-left: 0; }
+  .ins-menu { left: 0; right: auto; }
 }
 @media (max-width: 760px) {
   .ins-grid { grid-template-columns: 1fr; }
   .ins-tiles { grid-template-columns: 1fr 1fr; }
+  .tile b { font-size: 22px; }
   .order-speech span { font-size: 16px; }
 }
 @media (max-width: 620px) { .tab { font-size: 13px; padding: 8px 4px; } }
