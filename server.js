@@ -360,8 +360,8 @@ function importOf(raw) {
       if (!at) return null;
       const id = typeof x.id === 'string' && ID_RE.test(x.id) && !rids.has(x.id) ? x.id : crypto.randomUUID();
       rids.add(id);
-      const tags = [...new Set((Array.isArray(x.tags) ? x.tags : []).map((t) => String(t).trim().slice(0, 24)).filter(Boolean))].slice(0, 8);
-      return { id, at, note: String(x.note || '').slice(0, 280), ...(tags.length ? { tags } : {}) };
+      const tags = cleanTags(x.tags), what = cleanWhat(x.what, 8);
+      return { id, at, note: String(x.note || '').slice(0, 280), ...(tags.length ? { tags } : {}), ...(what.length ? { what } : {}) };
     }).filter(Boolean).sort((a, b) => new Date(a.at) - new Date(b.at));
     if (relapses.length && relapses[0].at < startedAt) startedAt = relapses[0].at;
     const id = typeof h.id === 'string' && ID_RE.test(h.id) && !ids.has(h.id) ? h.id : crypto.randomUUID();
@@ -370,6 +370,7 @@ function importOf(raw) {
       id, createdAt: isoOf(h.createdAt) || startedAt, relapses, name,
       palette: PALETTES[h.palette] ? h.palette : 'moss', startedAt,
       costPerDay: plus(h.costPerDay), minutesPerDay: plus(h.minutesPerDay), reason: String(h.reason || '').slice(0, 280),
+      askWhat: !!h.askWhat, what: cleanWhat(h.what),
     };
     if (FRAMES[h.frame] && h.frame !== 'none') out.frame = h.frame;
     if (h.care && typeof h.care === 'object' && isoOf(h.care.since)) {
@@ -535,6 +536,33 @@ function num(v) {
 
 const within = (v, a, b) => { const n = Number(v); return isFinite(n) ? Math.max(a, Math.min(b, n)) : null; };
 
+// "what it was" – the user's own words for a slip (McDonald's, chips, beer …): one spelling per word, a few dozen at most
+function whatItem(s) { return String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 40); }
+function cleanWhat(list, max = 40) {
+  const seen = new Set(), out = [];
+  for (const x of (Array.isArray(list) ? list : []).slice(0, 200)) {
+    const v = whatItem(x), k = v.toLocaleLowerCase();
+    if (!v || seen.has(k)) continue;
+    seen.add(k);
+    out.push(v);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+// a slip's "what" takes the spelling the tree already knows; new words join the tree's list for next time
+function learnWhat(habit, list) {
+  const known = cleanWhat(habit.what);
+  const byKey = new Map(known.map((v) => [v.toLocaleLowerCase(), v]));
+  const out = list.map((v) => byKey.get(v.toLocaleLowerCase()) || v);
+  for (const v of out) {
+    const k = v.toLocaleLowerCase();
+    if (!byKey.has(k) && known.length < 40) { known.push(v); byKey.set(k, v); }
+  }
+  habit.what = known;
+  return out;
+}
+function cleanTags(list) { return [...new Set((Array.isArray(list) ? list : []).map((t) => String(t).trim().slice(0, 24)).filter(Boolean))].slice(0, 8); }
+
 function cleanHabit(input, existing = {}) {
   const name = String(input.name ?? existing.name ?? '').trim().slice(0, 60);
   if (!name) throw new Error('name required');
@@ -549,6 +577,8 @@ function cleanHabit(input, existing = {}) {
     minutesPerDay: input.minutesPerDay !== undefined ? num(input.minutesPerDay) : (existing.minutesPerDay || 0),
     reason: String(input.reason ?? existing.reason ?? '').slice(0, 280),
     frame: frameOf(input, existing),
+    askWhat: input.askWhat !== undefined ? !!input.askWhat : !!existing.askWhat,
+    what: cleanWhat(input.what !== undefined ? input.what : existing.what),
   };
 }
 // the frame on the workbench and the shelf: only one that is unlocked; "none" or anything else means none
@@ -1156,11 +1186,21 @@ async function api(req, res, parts) {
       const body = await readBody(req);
       const at = parseDate(body.at, new Date().toISOString());
       if (new Date(at) < new Date(habit.startedAt)) throw new Error('that is before you started tracking this habit');
-      const tags = [...new Set((Array.isArray(body.tags) ? body.tags : []).map((t) => String(t).trim().slice(0, 24)).filter(Boolean))].slice(0, 8);
-      habit.relapses.push({ id: crypto.randomUUID(), at, note: String(body.note || '').slice(0, 280), ...(tags.length ? { tags } : {}) });
+      const tags = cleanTags(body.tags), what = learnWhat(habit, cleanWhat(body.what, 8));
+      habit.relapses.push({ id: crypto.randomUUID(), at, note: String(body.note || '').slice(0, 280), ...(tags.length ? { tags } : {}), ...(what.length ? { what } : {}) });
       habit.relapses.sort((a, b) => new Date(a.at) - new Date(b.at));
       save(); refresh();
       return send(res, 201, state());
+    }
+    if (subId && method === 'PUT') {
+      const r = habit.relapses.find((x) => x.id === subId);
+      if (!r) return send(res, 404, { error: 'not found' });
+      const body = await readBody(req);
+      if (body.note !== undefined) r.note = String(body.note || '').slice(0, 280);
+      if (body.tags !== undefined) { const tags = cleanTags(body.tags); if (tags.length) r.tags = tags; else delete r.tags; }
+      if (body.what !== undefined) { const what = learnWhat(habit, cleanWhat(body.what, 8)); if (what.length) r.what = what; else delete r.what; }
+      save(); refresh();
+      return send(res, 200, state());
     }
     if (subId && method === 'DELETE') {
       habit.relapses = habit.relapses.filter((r) => r.id !== subId);

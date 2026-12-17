@@ -182,9 +182,10 @@ function go(v) {
   if (v === 'garden') Garden.onShow();
 }
 
-let insightFilter = LS.get('insightFilter', 'all');
+let insightFilter = LS.get('insightFilter', 'all'), insightYear = LS.get('insightYear', 'all');
 function showInsights() {
-  renderInsights($('#insights'), state, insightFilter, (f) => { insightFilter = f; LS.set('insightFilter', f); showInsights(); });
+  renderInsights($('#insights'), state, insightFilter, (f) => { insightFilter = f; LS.set('insightFilter', f); showInsights(); },
+    insightYear, (y) => { insightYear = y; LS.set('insightYear', y); showInsights(); });
   const head = $('#insights .ach-head'), years = Review.yearsOf(state);
   if (head && years.length) {
     const b = document.createElement('button');
@@ -1030,6 +1031,53 @@ function openHabitForm(id = null, presetName = '', kind = null, focus = null) {
   if (!presetName) f.name.focus();
 }
 
+// ---------- "what it was": the tree's own list (McDonald's, chips, beer …) ----------
+// ideas by what the tree is called, German or English; the first match wins
+const WHAT_IDEAS = [
+  [/weed|kiff|\bgras\b|cannabis|joint|thc/i, ['Joint', 'Bong', 'Vaporizer', 'Edibles']],
+  [/energy|red ?bull|monster|koffein|caffeine|\bcola|kaffee|coffee/i, ['Red Bull', 'Monster', 'Cola', 'Coffee', 'Energy shot']],
+  [/alkohol|alcohol|bier|beer|wein|wine|trink|drink|saufen|schnaps|booze/i, ['Beer', 'Wine', 'Sparkling wine', 'Spirits', 'Cocktail', 'Mixed drink']],
+  [/junk|fast ?food|mcdonald|burger|pizza|döner|imbiss|chips|snack|take ?away|liefer|delivery/i, ["McDonald's", 'Burger King', 'Pizza', 'Kebab', 'Fries', 'Chips', 'Delivery']],
+  [/süß|suess|sweet|zucker|sugar|schoko|chocolate|candy|kuchen|cake|nasch/i, ['Chocolate', 'Gummy bears', 'Cake', 'Ice cream', 'Biscuits', 'Candy']],
+  [/rauch|smok|zigar|cigar|tabak|tobacco|vape|dampf|nikotin|nicotine/i, ['Cigarette', 'E-cigarette', 'Shisha', 'Rolling tobacco', 'Cigar']],
+  [/scroll|social|tiktok|insta|youtube|reddit|handy|phone|smartphone|bildschirm|screen/i, ['TikTok', 'Instagram', 'YouTube', 'Reddit', 'News', 'Short videos']],
+  [/gambl|glücksspiel|gluecksspiel|sportwett|wetten|casino|lotto|poker|betting/i, ['Sports betting', 'Online casino', 'Slot machines', 'Lottery', 'Poker']],
+  [/gam|zock|konsole|console|playstation|xbox|nintendo/i, ['PC', 'Console', 'Mobile games']],
+  [/shop|kaufen|amazon|bestellen/i, ['Amazon', 'Clothes', 'Electronics', 'Food delivery']],
+];
+const whatIdeasFor = (name) => ((WHAT_IDEAS.find(([re]) => re.test(name || '')) || [null, []])[1]).map((w) => t(w));
+const whatKey = (w) => String(w).toLocaleLowerCase();
+const whatClean = (w) => String(w || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+let whatDraft = [];
+function whatAdd(list, raw) {
+  const w = whatClean(raw);
+  if (!w || list.length >= 40 || list.some((x) => whatKey(x) === whatKey(w))) return false;
+  list.push(w);
+  return true;
+}
+function paintWhatEdit() {
+  const f = $('#habitForm');
+  $('#whatEdit').hidden = !f.askWhat.checked;
+  $('#whatList').innerHTML = whatDraft.length
+    ? whatDraft.map((w, i) => `<button type="button" class="chip what-chip" data-what-del="${i}" aria-label="${esc(t('Remove {name}', { name: w }))}">${esc(w)} <span aria-hidden="true">×</span></button>`).join('')
+    : `<span class="what-none">${t('Nothing on the list yet – add a few things or tap an idea.')}</span>`;
+  const have = new Set(whatDraft.map(whatKey));
+  const ideas = whatIdeasFor(f.name.value).filter((w) => !have.has(whatKey(w)));
+  $('#whatIdeas').innerHTML = ideas.length ? `<span class="what-ideas-l">${t('Ideas')}</span>` + ideas.map((w) => `<button type="button" class="chip what-idea" data-what-idea="${esc(w)}">+ ${esc(w)}</button>`).join('') : '';
+  $$('#whatList [data-what-del]').forEach((b) => b.onclick = () => { whatDraft.splice(Number(b.dataset.whatDel), 1); paintWhatEdit(); });
+  $$('#whatIdeas [data-what-idea]').forEach((b) => b.onclick = () => { whatAdd(whatDraft, b.dataset.whatIdea); paintWhatEdit(); });
+}
+function whatFromInput() {
+  const i = $('#whatInput');
+  if (whatAdd(whatDraft, i.value) || whatClean(i.value)) i.value = '';
+  paintWhatEdit();
+  i.focus();
+}
+$('#habitForm').askWhat.onchange = () => paintWhatEdit();
+$('#whatAddBtn').onclick = whatFromInput;
+$('#whatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); whatFromInput(); } });
+$('#habitForm').name.addEventListener('input', () => { if ($('#habitForm').askWhat.checked) paintWhatEdit(); });
+
 // the same form plants a tree (let go) or a good-habit plant (grow)
 function fillHabitForm(existing, presetName = '') {
   const f = $('#habitForm'), good = f.kind.value === 'good';
@@ -1069,6 +1117,10 @@ function fillHabitForm(existing, presetName = '') {
     f.minutesPerDay.value = h?.minutesPerDay || '';
     const free = ['moss', 'pine', 'maple', 'blossom', 'ginkgo'];
     buildPalette(h ? h.palette : free[state.habits.length % free.length]);
+    f.askWhat.checked = !!h?.askWhat;
+    whatDraft = [...(h?.what || [])];
+    $('#whatInput').value = '';
+    paintWhatEdit();
   }
 }
 $$('#kindPick input').forEach((i) => i.onchange = () => fillHabitForm(null, $('#habitForm').name.value));
@@ -1092,6 +1144,8 @@ $('#habitForm').addEventListener('submit', async (e) => {
         costPerDay: f.costPerDay.value || 0,
         minutesPerDay: f.minutesPerDay.value || 0,
         reason: f.reason.value,
+        askWhat: f.askWhat.checked,
+        what: (whatAdd(whatDraft, $('#whatInput').value), whatDraft),
       };
       s = editId ? await api('habits/' + editId, { method: 'PUT', body }) : await api('habits', { method: 'POST', body });
     }
@@ -1105,24 +1159,72 @@ $('#habitForm').addEventListener('submit', async (e) => {
 });
 
 // ---------- relapse ----------
-function openRelapse(id) {
+let relapseEdit = null;
+function openRelapse(id, rid = null) {
   relapseId = id;
+  const h = state.habits.find((x) => x.id === id), r = rid && h ? h.relapses.find((x) => x.id === rid) : null;
+  relapseEdit = r ? r.id : null;
   const f = $('#relapseForm');
   f.reset();
-  f.at.value = toLocalInput(new Date());
+  f.at.value = toLocalInput(r ? new Date(r.at) : new Date());
   f.at.max = toLocalInput(new Date());
-  $('#triggerChips').innerHTML = TRIGGERS.map((x) => `<button type="button" class="chip" data-trigger="${x.id}" aria-pressed="false">${esc(t(x.label))}</button>`).join('');
+  f.at.disabled = !!r;
+  $('#relapseTitle').textContent = r ? t('Edit this slip') : t('It happened.');
+  $('#relapseLead').hidden = !!r;
+  $('#relapseSubmit').textContent = r ? t('Save') : t('Plant a new seed');
+  $('#relapseSubmit').className = r ? 'primary' : 'danger';
+  const tags = new Set(r?.tags || []);
+  $('#triggerChips').innerHTML = TRIGGERS.map((x) => `<button type="button" class="chip ${tags.has(x.id) ? 'on' : ''}" data-trigger="${x.id}" aria-pressed="${tags.has(x.id)}">${esc(t(x.label))}</button>`).join('');
   $$('#triggerChips [data-trigger]').forEach((b) => b.onclick = () => { const on = b.classList.toggle('on'); b.setAttribute('aria-pressed', on); });
+  const ask = !!h && (h.askWhat || !!(r && r.what && r.what.length));
+  $('#whatPick').hidden = !ask;
+  $('#whatNew').value = '';
+  $('#whatChips').innerHTML = '';
+  if (ask) {
+    const list = [...(h.what || [])];
+    for (const w of r?.what || []) whatAdd(list, w);
+    const on = new Set((r?.what || []).map(whatKey));
+    list.forEach((w) => whatChip(w, on.has(whatKey(w))));
+  }
+  f.note.value = r?.note || '';
   $('#relapseDlg').showModal();
 }
+function whatChip(w, on) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chip' + (on ? ' on' : '');
+  b.dataset.what = w;
+  b.textContent = w;
+  b.setAttribute('aria-pressed', on);
+  b.onclick = () => { const v = b.classList.toggle('on'); b.setAttribute('aria-pressed', v); };
+  $('#whatChips').appendChild(b);
+}
+function whatNew() {
+  const i = $('#whatNew'), w = whatClean(i.value);
+  if (!w) return;
+  const known = $$('#whatChips [data-what]').find((b) => whatKey(b.dataset.what) === whatKey(w));
+  if (known) { known.classList.add('on'); known.setAttribute('aria-pressed', true); } else whatChip(w, true);
+  i.value = '';
+}
+$('#whatNewBtn').onclick = () => { whatNew(); $('#whatNew').focus(); };
+$('#whatNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); whatNew(); } });
+const whatPicked = () => { whatNew(); return $$('#whatChips .on').map((b) => b.dataset.what).slice(0, 8); };
 
 $('#relapseForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   try {
+    const what = $('#whatPick').hidden ? undefined : whatPicked();
+    if (relapseEdit) {
+      const s = await api(`habits/${relapseId}/relapses/${relapseEdit}`, { method: 'PUT', body: { note: f.note.value, tags: $$('#triggerChips .on').map((b) => b.dataset.trigger), ...(what ? { what } : {}) } });
+      relapseEdit = null;
+      $('#relapseDlg').close();
+      setState(s);
+      return;
+    }
     const at = new Date(f.at.value || Date.now()).getTime(), hOld = state.habits.find((x) => x.id === relapseId);
     const ended = hOld ? Math.max(0, at - currentStart(hOld)) : 0;
-    const s = await api(`habits/${relapseId}/relapses`, { method: 'POST', body: { at: new Date(f.at.value).toISOString(), note: f.note.value, tags: $$('#triggerChips .on').map((b) => b.dataset.trigger) } });
+    const s = await api(`habits/${relapseId}/relapses`, { method: 'POST', body: { at: new Date(f.at.value).toISOString(), note: f.note.value, tags: $$('#triggerChips .on').map((b) => b.dataset.trigger), ...(what && what.length ? { what } : {}) } });
     const pressedId = relapseId, tags = $$('#triggerChips .on').map((b) => b.dataset.trigger);
     const reflect = state.settings.reflect !== false;
     if (ended >= DAY && hOld && !reflect) setTimeout(() => toast({
@@ -1313,6 +1415,9 @@ function openDetail(id) {
   const max = best || 1;
   const recent = all.slice(-40);
   const log = [...h.relapses].reverse();
+  const whatN = new Map();
+  for (const r of h.relapses) for (const w of r.what || []) { const k = w.toLocaleLowerCase(), v = whatN.get(k) || [w, 0]; v[1]++; whatN.set(k, v); }
+  const whatTop = [...whatN.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3);
   const bestStage = stageInfo(best).index;
   const risk = riskOf(h, now);
   const wasOpen = $('#detailDlg').open;
@@ -1347,8 +1452,10 @@ function openDetail(id) {
         ${(h.plans || []).length ? `<ul class="plans">${h.plans.map((p) => `<li>${planHTML(p)}</li>`).join('')}</ul>`
           : `<p class="muted small plan-empty">${t('Decide now what you will do when it gets hard – for example: if I get stressed in the evening, then I go outside for ten minutes.')}</p>`}
         <div class="section-title">${t('Slips')}</div>
-        ${log.length ? `<ul class="log">${log.map((r) => `<li><div><div class="when">${dateFmt.format(new Date(r.at))}</div>${r.tags && r.tags.length ? `<div class="log-tags">${r.tags.map((tag) => `<span>${esc(t((TRIGGERS.find((x) => x.id === tag) || { label: tag }).label))}</span>`).join('')}</div>` : ''}${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}</div>
-          <button data-del-relapse="${r.id}" title="${t('Remove this entry')}" aria-label="${t('Remove')}">×</button></li>`).join('')}</ul>`
+        ${whatTop.length ? `<p class="what-sum">${t('Most often')}: ${whatTop.map(([w, n], i) => `${i ? '' : '<b>'}${esc(w)}${i ? '' : '</b>'} <span>${n}×</span>`).join(' · ')}
+          <button class="link" id="dWhatIns">${t('Year overview')} →</button></p>` : ''}
+        ${log.length ? `<ul class="log">${log.map((r) => `<li><div><div class="when">${dateFmt.format(new Date(r.at))}</div>${r.what && r.what.length ? `<div class="log-what">${r.what.map((w) => `<span>${esc(w)}</span>`).join('')}</div>` : ''}${r.tags && r.tags.length ? `<div class="log-tags">${r.tags.map((tag) => `<span>${esc(t((TRIGGERS.find((x) => x.id === tag) || { label: tag }).label))}</span>`).join('')}</div>` : ''}${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}</div>
+          <div class="log-acts"><button data-edit-relapse="${r.id}" title="${t('Edit this slip')}" aria-label="${t('Edit this slip')}">✎</button><button data-del-relapse="${r.id}" title="${t('Remove this entry')}" aria-label="${t('Remove')}">×</button></div></li>`).join('')}</ul>`
           : `<p class="muted">${t('None yet. Tracking since {date}.', { date: dateFmt.format(new Date(h.startedAt)) })}</p>`}
       </div>
     </div>
@@ -1372,6 +1479,8 @@ function openDetail(id) {
     $('#detailDlg').close();
     setState(s);
   };
+  $$('[data-edit-relapse]', $('#detail')).forEach((b) => b.onclick = () => openRelapse(id, b.dataset.editRelapse));
+  $('#dWhatIns')?.addEventListener('click', () => { insightFilter = id; LS.set('insightFilter', id); $('#detailDlg').close(); go('insights'); });
   $$('[data-del-relapse]', $('#detail')).forEach((b) => b.onclick = async () => {
     if (!confirm(t('Remove this slip from the history?'))) return;
     setState(await api(`habits/${id}/relapses/${b.dataset.delRelapse}`, { method: 'DELETE' }));

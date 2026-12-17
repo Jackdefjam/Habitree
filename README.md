@@ -185,7 +185,19 @@ that sticks out (with undo), press *Done* and get up to three stars.
 **Insights** – patterns in your slips: pick what led to a slip (stress, boredom, tired,
 social, low mood, reward, craving, routine, work) or just write a note – notes in German or
 English are understood. You see your most common triggers, weekdays and times of day, whether
-your streaks are getting longer, and a tip for your biggest trigger.
+your streaks are getting longer, and a tip for your biggest trigger. Pick a year or *All time*
+above the charts.
+
+**What it was** – for trees like fast food, alcohol or sweets, switch on *When I log a slip, ask
+what it was* (*Edit* → *What it was*) and keep a short list of your own: McDonald's, chips, beer …
+(ideas come from the tree's name). After a slip you tap what it was, or type something new, which
+joins the list. Under *Insights* this adds up to a ranking with shares, a month-by-month chart, the
+usual weekday and time of day for each thing, and a comparison with the year before (the same
+stretch of the year while it is still running). Older slips can be filled in from the tree's story
+(✎), the year in review names the top three, and *Export as CSV* downloads every slip of the
+current view for Excel or LibreOffice – made in the browser, nothing is sent anywhere.
+
+![What it was: ranking and month by month for one year](docs/what.jpg)
 
 **Phone reminders** – via [ntfy](https://ntfy.sh): when a tree needs care, reaches a new
 stage, an achievement unlocks, a visitor arrives or a good habit is still open at its reminder

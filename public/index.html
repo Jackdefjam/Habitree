@@ -97,6 +97,16 @@
             <input name="minutesPerDay" type="number" min="0" step="1" placeholder="0">
           </label>
         </div>
+        <fieldset class="what-set">
+          <legend>What it was</legend>
+          <label class="check"><input type="checkbox" name="askWhat"> <span>When I log a slip, ask what it was</span></label>
+          <div class="what-edit" id="whatEdit" hidden>
+            <small>For example McDonald's, chips or beer. Over the year this adds up to an overview under Insights.</small>
+            <div class="chips what-list" id="whatList"></div>
+            <div class="what-add"><input id="whatInput" maxlength="40" placeholder="Add something …" autocomplete="off" enterkeyhint="done" aria-label="Add something"><button type="button" id="whatAddBtn">Add</button></div>
+            <div class="chips what-ideas" id="whatIdeas"></div>
+          </div>
+        </fieldset>
       </div>
       <div class="only-good" hidden>
         <fieldset class="plant-pick">
@@ -134,11 +144,16 @@
   <!-- relapse form -->
   <dialog id="relapseDlg">
     <form method="dialog" id="relapseForm" class="sheet">
-      <h2>It happened.</h2>
-      <p class="muted">That's okay. A gardener prunes and begins again. Your best streak, achievements and garden stay.</p>
+      <h2 id="relapseTitle">It happened.</h2>
+      <p class="muted" id="relapseLead">That's okay. A gardener prunes and begins again. Your best streak, achievements and garden stay.</p>
       <label><span>When</span>
         <input name="at" type="datetime-local" required>
       </label>
+      <fieldset class="trigger-pick what-pick" id="whatPick" hidden>
+        <legend>What was it? <small>· tap all that fit</small></legend>
+        <div id="whatChips" class="chips"></div>
+        <div class="what-add"><input id="whatNew" maxlength="40" placeholder="Something else …" autocomplete="off" enterkeyhint="done" aria-label="Something else"><button type="button" id="whatNewBtn">Add</button></div>
+      </fieldset>
       <fieldset class="trigger-pick">
         <legend>What led to it? <small>· tap all that fit</small></legend>
         <div id="triggerChips" class="chips"></div>
@@ -148,7 +163,7 @@
       </label>
       <div class="buttons">
         <button type="button" class="ghost" data-close>Cancel</button>
-        <button type="submit" class="danger">Plant a new seed</button>
+        <button type="submit" class="danger" id="relapseSubmit">Plant a new seed</button>
       </div>
     </form>
   </dialog>

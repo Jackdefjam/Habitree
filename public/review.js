@@ -53,8 +53,9 @@ export function yearStats(state, year, now = Date.now()) {
     trees: 0, newTrees: 0, plants: 0, newPlants: 0,
     best: null, money: 0, minutes: 0, cleanMs: 0, slips: 0, comebacks: 0, stagesUp: 0, top: null,
     monthSlips: Array(12).fill(0), monthTracked: Array(12).fill(false), quiet: null,
-    checks: 0, plantBest: null, plantTop: null, ach: [], careDays: 0, orders: 0, stars: 0, urges: 0,
+    checks: 0, plantBest: null, plantTop: null, ach: [], careDays: 0, orders: 0, stars: 0, urges: 0, what: [],
   };
+  const W = new Map(); // what the slips were, in the user's own words
   for (const h of state.habits) {
     const start = ts(h.startedAt);
     if (start >= Y1) continue;
@@ -81,10 +82,16 @@ export function yearStats(state, year, now = Date.now()) {
     });
     for (let m = new Date(Math.max(start, Y0)).getMonth(); m <= new Date(Y1 - 1).getMonth(); m++) S.monthTracked[m] = true;
     S.urges += (h.urges || []).filter((u) => inYear(ts(u.at))).length;
+    for (const r of h.relapses || []) if (inYear(ts(r.at))) for (const w of r.what || []) {
+      const k = w.toLocaleLowerCase(), v = W.get(k) || { w, n: 0 };
+      v.n++;
+      W.set(k, v);
+    }
     S.money += ((h.costPerDay || 0) * mine) / DAY;
     S.minutes += ((h.minutesPerDay || 0) * mine) / DAY;
     S.cleanMs += mine;
   }
+  S.what = [...W.values()].sort((a, b) => b.n - a.n || a.w.localeCompare(b.w)).slice(0, 3);
   // the quietest month: fewest slips among the months that were tracked (complete ones if there are any)
   const done = (m) => new Date(year, m + 1, 1).getTime() <= Y1;
   let months = S.monthTracked.map((on, m) => (on ? m : -1)).filter((m) => m >= 0);
@@ -330,6 +337,7 @@ function build() {
         : S.comebacks ? tn(S.comebacks, 'And you got back up – {n} time it turned into a new streak of a week or more.', 'And you got back up – {n} times it turned into a new streak of a week or more.')
         : t('Every slip is part of the path. Each one was followed by a fresh start.')}</p>
       ${S.slips ? `<div class="rv-months">${bars}</div>` : ''}
+      ${S.what.length ? `<p class="rv-sub">${t('Most often: {list}.', { list: S.what.map((x) => `${esc(x.w)} (${x.n}×)`).join(', ') })}</p>` : ''}
       ${S.urges ? `<p class="rv-sub">${tn(S.urges, 'With the SOS button you rode out {n} craving.', 'With the SOS button you rode out {n} cravings.')}</p>` : ''}
       ${S.quiet ? `<p class="rv-sub">${S.quiet.n ? t('Quietest month: {month} with only {n}.', { month: esc(mf.format(new Date(year, S.quiet.m, 1))), n: S.quiet.n }) : t('Quietest month: {month} – not a single slip.', { month: esc(mf.format(new Date(year, S.quiet.m, 1))) })}</p>` : ''}`);
   }
